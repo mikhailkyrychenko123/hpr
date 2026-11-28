@@ -60,6 +60,12 @@ final class HPR_Referral_Admin {
 		$defaults = HPR_Referral::get_settings();
 		$ids      = isset( $input['product_ids'] ) && is_array( $input['product_ids'] ) ? array_map( 'absint', $input['product_ids'] ) : array();
 		$ids      = array_values( array_unique( array_filter( $ids ) ) );
+		$prefix   = isset( $input['coupon_prefix'] ) ? strtoupper( preg_replace( '/[^A-Z0-9_-]/i', '', sanitize_text_field( $input['coupon_prefix'] ) ) ) : $defaults['coupon_prefix'];
+		$discount = isset( $input['coupon_discount'] ) ? (float) $input['coupon_discount'] : (float) $defaults['coupon_discount'];
+		$usage    = isset( $input['coupon_usage'] ) ? sanitize_key( $input['coupon_usage'] ) : $defaults['coupon_usage'];
+		$expiry   = isset( $input['coupon_expiry_days'] ) ? absint( $input['coupon_expiry_days'] ) : absint( $defaults['coupon_expiry_days'] );
+		$minimum  = isset( $input['coupon_minimum_spend'] ) ? max( 0, (float) $input['coupon_minimum_spend'] ) : (float) $defaults['coupon_minimum_spend'];
+		$usage    = in_array( $usage, array( 'single', 'unlimited' ), true ) ? $usage : 'single';
 
 		return array(
 			'button_text' => isset( $input['button_text'] ) ? sanitize_text_field( $input['button_text'] ) : $defaults['button_text'],
@@ -67,6 +73,12 @@ final class HPR_Referral_Admin {
 			'message'     => isset( $input['message'] ) ? sanitize_textarea_field( $input['message'] ) : $defaults['message'],
 			'product_ids' => $ids,
 			'registration_url' => isset( $input['registration_url'] ) ? esc_url_raw( $input['registration_url'] ) : $defaults['registration_url'],
+			'coupon_prefix' => '' !== $prefix ? substr( $prefix, 0, 30 ) : $defaults['coupon_prefix'],
+			'coupon_discount' => min( 100, max( 1, $discount ) ),
+			'coupon_usage' => $usage,
+			'coupon_expiry_days' => min( 3650, $expiry ),
+			'coupon_minimum_spend' => function_exists( 'wc_format_decimal' ) ? wc_format_decimal( $minimum ) : (string) $minimum,
+			'coupon_individual_use' => isset( $input['coupon_individual_use'] ) ? 1 : 0,
 		);
 	}
 
@@ -114,9 +126,24 @@ final class HPR_Referral_Admin {
 					<div class="hpr-admin-field"><label for="hpr-referral-message">Invitation text</label><textarea class="large-text" id="hpr-referral-message" name="hpr_referral_settings[message]" rows="5" maxlength="1000"><?php echo esc_textarea( $settings['message'] ); ?></textarea><p class="description">Shown in the panel and prefilled when a customer shares by email or text.</p></div>
 					<div class="hpr-admin-field"><label for="hpr-referral-registration-url">Registration page URL <span class="description">(optional)</span></label><input class="regular-text" id="hpr-referral-registration-url" type="url" name="hpr_referral_settings[registration_url]" value="<?php echo esc_attr( $settings['registration_url'] ); ?>" placeholder="Auto-detect from Ultimate Member or WooCommerce" /><p class="description">Used for guests who want a personal referral link. Leave blank to detect the Ultimate Member registration page, then WooCommerce My account.</p></div>
 				</section>
+				<section class="hpr-admin-card">
+					<div class="hpr-admin-card__heading"><span class="hpr-admin-step">02</span><div><h2>Friend coupon</h2><p>Issue a unique first-order coupon after Ultimate Member approves an invited account.</p></div></div>
+					<?php if ( class_exists( 'WooCommerce' ) ) : ?>
+						<?php if ( ! function_exists( 'UM' ) ) : ?><p class="description">Activate Ultimate Member to approve referred accounts and trigger coupon issuance.</p><?php endif; ?>
+						<div class="hpr-admin-field"><label for="hpr-referral-coupon-prefix">Coupon code prefix</label><input class="regular-text" id="hpr-referral-coupon-prefix" type="text" name="hpr_referral_settings[coupon_prefix]" value="<?php echo esc_attr( $settings['coupon_prefix'] ); ?>" maxlength="30" /><p class="description">A random code is added after this prefix for every approved referred member. Default: HPR-FRIEND-.</p></div>
+						<div class="hpr-admin-field"><label for="hpr-referral-coupon-discount">Discount percentage</label><input id="hpr-referral-coupon-discount" type="number" name="hpr_referral_settings[coupon_discount]" value="<?php echo esc_attr( $settings['coupon_discount'] ); ?>" min="1" max="100" step="0.1" /><p class="description">Default: 15% off the first eligible paid order.</p></div>
+						<div class="hpr-admin-field"><label for="hpr-referral-coupon-usage">Coupon usage</label><select id="hpr-referral-coupon-usage" name="hpr_referral_settings[coupon_usage]"><option value="single" <?php selected( $settings['coupon_usage'], 'single' ); ?>>One use total</option><option value="unlimited" <?php selected( $settings['coupon_usage'], 'unlimited' ); ?>>Multiple uses</option></select><p class="description">Default: one use, restricted to the first paid order. Multiple-use mode allows the referred member to reuse the code on later orders.</p></div>
+						<div class="hpr-admin-field"><label for="hpr-referral-coupon-expiry">Expires after (days)</label><input id="hpr-referral-coupon-expiry" type="number" name="hpr_referral_settings[coupon_expiry_days]" value="<?php echo esc_attr( $settings['coupon_expiry_days'] ); ?>" min="0" max="3650" step="1" /><p class="description">Default: 30 days after approval. Enter 0 for no expiry.</p></div>
+						<div class="hpr-admin-field"><label for="hpr-referral-coupon-minimum">Minimum order subtotal</label><input id="hpr-referral-coupon-minimum" type="number" name="hpr_referral_settings[coupon_minimum_spend]" value="<?php echo esc_attr( $settings['coupon_minimum_spend'] ); ?>" min="0" step="0.01" /><p class="description">Default: 0, so there is no minimum spend.</p></div>
+						<div class="hpr-admin-field"><label><input type="checkbox" name="hpr_referral_settings[coupon_individual_use]" value="1" <?php checked( ! empty( $settings['coupon_individual_use'] ) ); ?> /> Prevent combining this coupon with other coupons</label><p class="description">Enabled by default.</p></div>
+						<p class="description">The coupon is tied to the invited member’s email, shown in their Referrals &amp; Rewards dashboard, and sent by email. Referral coupons are only issued after account approval. The referrer’s reward is not part of this release.</p>
+					<?php else : ?>
+						<p class="description">Install and activate WooCommerce to configure and issue referral coupons.</p>
+					<?php endif; ?>
+				</section>
 				<?php if ( class_exists( 'WooCommerce' ) ) : ?>
 					<section class="hpr-admin-card">
-						<div class="hpr-admin-card__heading"><span class="hpr-admin-step">02</span><div><h2>Product placement</h2><p>Choose the products where WooCommerce should display the button.</p></div></div>
+						<div class="hpr-admin-card__heading"><span class="hpr-admin-step">03</span><div><h2>Product placement</h2><p>Choose the products where WooCommerce should display the button.</p></div></div>
 						<div class="hpr-admin-field"><label for="hpr-referral-products">Show on products</label><select class="wc-product-search" id="hpr-referral-products" name="hpr_referral_settings[product_ids][]" multiple="multiple" style="width:100%;" data-placeholder="Search for products…" data-action="woocommerce_json_search_products_and_variations" data-allow_clear="true">
 							<?php foreach ( $settings['product_ids'] as $product_id ) : ?>
 								<?php $product = wc_get_product( $product_id ); ?>
@@ -125,10 +152,10 @@ final class HPR_Referral_Admin {
 						</select><p class="description">The button is added to each selected product page. The shortcode can also place it anywhere.</p></div>
 					</section>
 				<?php else : ?>
-					<section class="hpr-admin-card hpr-admin-card--muted"><div class="hpr-admin-card__heading"><span class="hpr-admin-step">02</span><div><h2>Product placement</h2><p>Install and activate WooCommerce to select products for automatic placement. The shortcode remains available.</p></div></div></section>
+					<section class="hpr-admin-card hpr-admin-card--muted"><div class="hpr-admin-card__heading"><span class="hpr-admin-step">03</span><div><h2>Product placement</h2><p>Install and activate WooCommerce to select products for automatic placement. The shortcode remains available.</p></div></div></section>
 				<?php endif; ?>
-				<section class="hpr-admin-card hpr-admin-card--shortcode"><div class="hpr-admin-card__heading"><span class="hpr-admin-step">03</span><div><h2>Sharing button</h2><p>Add the share button to any page, post, or shortcode block.</p></div></div><code>[hpr_referral_button]</code></section>
-				<section class="hpr-admin-card hpr-admin-card--shortcode"><div class="hpr-admin-card__heading"><span class="hpr-admin-step">04</span><div><h2>Member referral page</h2><p>The plugin creates this page automatically for signed-in members. It shows the personal link, referral clicks, registered friends, account approval, and reward status.</p></div></div><p><strong>Page:</strong> <?php if ( $account_page_url ) : ?><a href="<?php echo esc_url( $account_page_url ); ?>" target="_blank" rel="noopener noreferrer"><?php echo esc_html( $account_page_url ); ?></a><?php else : ?>Created automatically when the plugin is activated or updated.<?php endif; ?></p><p><strong>Shortcode:</strong> <code>[hpr_referrals_account]</code></p><p class="description">Use this shortcode to display the same member page on another page. Automatic discount-code creation and order verification are not enabled in this release.</p></section>
+				<section class="hpr-admin-card hpr-admin-card--shortcode"><div class="hpr-admin-card__heading"><span class="hpr-admin-step">04</span><div><h2>Sharing button</h2><p>Add the share button to any page, post, or shortcode block.</p></div></div><code>[hpr_referral_button]</code></section>
+				<section class="hpr-admin-card hpr-admin-card--shortcode"><div class="hpr-admin-card__heading"><span class="hpr-admin-step">05</span><div><h2>Member referral page</h2><p>The plugin creates this page automatically for signed-in members. It shows the personal link, referral clicks, registered friends, account approval, and reward status.</p></div></div><p><strong>Page:</strong> <?php if ( $account_page_url ) : ?><a href="<?php echo esc_url( $account_page_url ); ?>" target="_blank" rel="noopener noreferrer"><?php echo esc_html( $account_page_url ); ?></a><?php else : ?>Created automatically when the plugin is activated or updated.<?php endif; ?></p><p><strong>Shortcode:</strong> <code>[hpr_referrals_account]</code></p><p class="description">Use this shortcode to display the same member page on another page. Friend coupons are generated and emailed after Ultimate Member approval. Referrer coupons after the friend’s first eligible order are not enabled yet.</p></section>
 				<?php submit_button( __( 'Save settings', 'hpr-referral' ), 'primary hpr-save-button' ); ?>
 			</form>
 		</div>
@@ -182,7 +209,7 @@ final class HPR_Referral_Admin {
 	 * @return void
 	 */
 	private static function render_status_notice() {
-		?><div class="notice notice-info hpr-release-notice"><p><strong>Version 0.3 — member referral dashboard.</strong> Personal links, clicks, referral registrations, and Ultimate Member approval status are tracked. Coupon states are displayed, but real coupon creation and order verification are not active yet.</p></div><?php
+		?><div class="notice notice-info hpr-release-notice"><p><strong>Version 0.4 — referral coupons for invited members.</strong> Unique first-order coupons are created and emailed after Ultimate Member approval. The referrer’s reward after a friend’s first eligible order is not enabled yet.</p></div><?php
 	}
 }
 

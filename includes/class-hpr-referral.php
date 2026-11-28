@@ -25,6 +25,7 @@ final class HPR_Referral {
 		add_action( 'um_after_user_is_approved', array( __CLASS__, 'sync_um_approval' ), 10, 1 );
 		add_action( 'added_user_meta', array( __CLASS__, 'sync_um_status_meta' ), 10, 4 );
 		add_action( 'updated_user_meta', array( __CLASS__, 'sync_um_status_meta' ), 10, 4 );
+		add_filter( 'woocommerce_coupon_is_valid', array( __CLASS__, 'validate_friend_coupon_first_order' ), 10, 3 );
 		add_shortcode( 'hpr_referral_button', array( __CLASS__, 'render_shortcode' ) );
 		add_shortcode( 'hpr_referrals_account', array( __CLASS__, 'render_account_shortcode' ) );
 		add_filter( 'woocommerce_account_menu_items', array( __CLASS__, 'add_woocommerce_account_menu_item' ), 40 );
@@ -509,6 +510,10 @@ final class HPR_Referral {
 			),
 			array( '%d', '%s', '%s', '%s' )
 		);
+
+		if ( 'approved' === $account_status ) {
+			self::maybe_issue_friend_coupon( $user_id );
+		}
 	}
 
 	/**
@@ -550,6 +555,226 @@ final class HPR_Referral {
 	}
 
 	/**
+	 * Create and email the referred member's WooCommerce coupon after approval.
+	 *
+	 * @param int $user_id Approved referred account ID.
+	 * @return void
+	 */
+	private static function maybe_issue_friend_coupon( $user_id ) {
+		global $wpdb;
+
+		$user_id = absint( $user_id );
+		if ( ! $user_id || ! function_exists( 'UM' ) || ! class_exists( 'WC_Coupon' ) || ! function_exists( 'wc_get_coupon_id_by_code' ) || 'approved' !== self::get_user_account_status( $user_id ) ) {
+			return;
+		}
+
+		$referral = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . self::get_referrals_table() . ' WHERE referred_user_id = %d', $user_id ) );
+		if ( ! $referral ) {
+			return;
+		}
+
+		if ( $referral->friend_coupon_id ) {
+			$coupon = new WC_Coupon( absint( $referral->friend_coupon_id ) );
+			if ( $coupon && $coupon->get_id() ) {
+				self::email_friend_coupon( $user_id, $coupon );
+				return;
+			}
+		}
+
+		if ( 'pending_issuance' !== $referral->friend_coupon_status ) {
+			return;
+		}
+
+		$lock_key = 'hpr_friend_coupon_issuing';
+		$lock     = absint( get_user_meta( $user_id, $lock_key, true ) );
+		if ( $lock ) {
+			if ( ( time() - $lock ) < HOUR_IN_SECONDS ) {
+				return;
+			}
+			update_user_meta( $user_id, $lock_key, time() );
+		} elseif ( ! add_user_meta( $user_id, $lock_key, time(), true ) ) {
+			return;
+		}
+
+		$user = get_userdata( $user_id );
+		if ( ! $user || ! is_email( $user->user_email ) ) {
+			delete_user_meta( $user_id, $lock_key );
+			return;
+		}
+		$settings = self::get_settings();
+		if ( 'single' === $settings['coupon_usage'] && self::has_paid_order( $user_id ) ) {
+			$wpdb->update(
+				self::get_referrals_table(),
+				array(
+					'friend_coupon_status'   => 'cancelled',
+					'referrer_coupon_status' => 'cancelled',
+				),
+				array( 'referred_user_id' => $user_id ),
+				array( '%s', '%s' ),
+				array( '%d' )
+			);
+			delete_user_meta( $user_id, $lock_key );
+			return;
+		}
+
+		$prefix   = strtoupper( preg_replace( '/[^A-Z0-9_-]/i', '', $settings['coupon_prefix'] ) );
+		$code     = '';
+		for ( $attempt = 0; $attempt < 5; $attempt++ ) {
+			$candidate = $prefix . strtoupper( wp_generate_password( 10, false, false ) );
+			if ( ! wc_get_coupon_id_by_code( $candidate ) ) {
+				$code = $candidate;
+				break;
+			}
+		}
+
+		if ( ! $code ) {
+			delete_user_meta( $user_id, $lock_key );
+			return;
+		}
+
+		$coupon = new WC_Coupon();
+		$coupon->set_code( $code );
+		$coupon->set_discount_type( 'percent' );
+		$coupon->set_amount( (float) $settings['coupon_discount'] );
+		$coupon->set_description( sprintf( 'HPR referral reward for user #%d', $user_id ) );
+		$coupon->set_individual_use( ! empty( $settings['coupon_individual_use'] ) );
+		$coupon->set_usage_limit( 'single' === $settings['coupon_usage'] ? 1 : 0 );
+		$coupon->set_usage_limit_per_user( 'single' === $settings['coupon_usage'] ? 1 : 0 );
+		$coupon->set_email_restrictions( array( $user->user_email ) );
+		$coupon->set_minimum_amount( (float) $settings['coupon_minimum_spend'] > 0 ? wc_format_decimal( $settings['coupon_minimum_spend'] ) : '' );
+		$coupon_days = absint( $settings['coupon_expiry_days'] );
+		if ( $coupon_days > 0 ) {
+			$coupon->set_date_expires( time() + ( $coupon_days * DAY_IN_SECONDS ) );
+		}
+
+		$coupon_id = $coupon->save();
+		if ( ! $coupon_id ) {
+			delete_user_meta( $user_id, $lock_key );
+			return;
+		}
+
+		update_post_meta( $coupon_id, '_hpr_referral_friend_coupon', 'yes' );
+		update_post_meta( $coupon_id, '_hpr_referral_friend_user_id', $user_id );
+		update_post_meta( $coupon_id, '_hpr_referral_first_order_only', 'single' === $settings['coupon_usage'] ? 'yes' : 'no' );
+		$updated = $wpdb->update(
+			self::get_referrals_table(),
+			array(
+				'friend_coupon_id'     => $coupon_id,
+				'friend_coupon_status' => 'issued',
+			),
+			array( 'referred_user_id' => $user_id ),
+			array( '%d', '%s' ),
+			array( '%d' )
+		);
+		if ( false === $updated || 0 === $updated ) {
+			wp_delete_post( $coupon_id, true );
+			delete_user_meta( $user_id, $lock_key );
+			return;
+		}
+
+		self::email_friend_coupon( $user_id, $coupon );
+		delete_user_meta( $user_id, $lock_key );
+	}
+
+	/**
+	 * Email a coupon code once, retrying later if mail delivery fails.
+	 *
+	 * @param int      $user_id Referred account ID.
+	 * @param WC_Coupon $coupon Coupon object.
+	 * @return void
+	 */
+	private static function email_friend_coupon( $user_id, $coupon ) {
+		$user_id  = absint( $user_id );
+		$user     = get_userdata( $user_id );
+		$coupon_id = $coupon->get_id();
+		if ( ! $user || ! is_email( $user->user_email ) || ! $coupon_id || absint( get_user_meta( $user_id, 'hpr_friend_coupon_email_sent', true ) ) === $coupon_id ) {
+			return;
+		}
+
+		$last_attempt = absint( get_user_meta( $user_id, 'hpr_friend_coupon_email_attempt', true ) );
+		if ( $last_attempt && ( time() - $last_attempt ) < HOUR_IN_SECONDS ) {
+			return;
+		}
+
+		update_user_meta( $user_id, 'hpr_friend_coupon_email_attempt', time() );
+		$expiry       = $coupon->get_date_expires();
+		$expiry_line  = $expiry ? 'Valid until: ' . wp_date( get_option( 'date_format' ), $expiry->getTimestamp() ) . "\n" : '';
+		$account_page = absint( get_option( 'hpr_referral_account_page_id' ) );
+		$account_url  = $account_page ? get_permalink( $account_page ) : home_url( '/' );
+		$subject      = 'Your HPR referral coupon';
+		$message      = "Your HPR researcher account has been approved.\n\n";
+		$usage_line   = 'yes' === get_post_meta( $coupon_id, '_hpr_referral_first_order_only', true ) ? 'your first eligible paid order' : 'eligible orders';
+		$message     .= sprintf( "Use coupon code %s for %s%% off %s.\n", $coupon->get_code(), wc_format_localized_decimal( $coupon->get_amount() ), $usage_line );
+		$message     .= $expiry_line . "\nYour coupon is also available in your Referrals & Rewards account:\n" . $account_url . "\n";
+
+		if ( wp_mail( $user->user_email, $subject, $message ) ) {
+			update_user_meta( $user_id, 'hpr_friend_coupon_email_sent', $coupon_id );
+		}
+	}
+
+	/**
+	 * Keep HPR first-order coupons from being used after a paid order exists.
+	 *
+	 * @param bool      $valid    Whether WooCommerce considers the coupon valid.
+	 * @param WC_Coupon $coupon   Coupon being validated.
+	 * @param WC_Discounts $discounts Discount context.
+	 * @return bool
+	 */
+	public static function validate_friend_coupon_first_order( $valid, $coupon, $discounts ) {
+		if ( ! $valid || ! ( $coupon instanceof WC_Coupon ) || 'yes' !== get_post_meta( $coupon->get_id(), '_hpr_referral_friend_coupon', true ) ) {
+			return $valid;
+		}
+
+		$user_id = absint( get_post_meta( $coupon->get_id(), '_hpr_referral_friend_user_id', true ) );
+		if ( ! $user_id || get_current_user_id() !== $user_id || ! function_exists( 'wc_get_orders' ) || 'approved' !== self::get_user_account_status( $user_id ) ) {
+			return false;
+		}
+
+		if ( 'yes' === get_post_meta( $coupon->get_id(), '_hpr_referral_first_order_only', true ) && self::has_paid_order( $user_id ) ) {
+			return false;
+		}
+
+		return true;
+	}
+
+	/**
+	 * Check for any paid WooCommerce order tied to a member or their email.
+	 *
+	 * @param int $user_id WordPress account ID.
+	 * @return bool
+	 */
+	private static function has_paid_order( $user_id ) {
+		if ( ! function_exists( 'wc_get_orders' ) ) {
+			return true;
+		}
+
+		$user          = get_userdata( $user_id );
+		$paid_statuses = function_exists( 'wc_get_is_paid_statuses' ) ? wc_get_is_paid_statuses() : array( 'processing', 'completed' );
+		$user_orders   = wc_get_orders(
+			array(
+				'customer_id' => absint( $user_id ),
+				'status'      => $paid_statuses,
+				'limit'       => 1,
+				'return'      => 'ids',
+			)
+		);
+		if ( ! empty( $user_orders ) ) {
+			return true;
+		}
+
+		$email_orders = $user && is_email( $user->user_email ) ? wc_get_orders(
+			array(
+				'billing_email' => $user->user_email,
+				'status'        => $paid_statuses,
+				'limit'         => 1,
+				'return'        => 'ids',
+			)
+		) : array();
+
+		return ! empty( $email_orders );
+	}
+
+	/**
 	 * Update stored referral progress from the member account state.
 	 *
 	 * @param int $user_id Referred user ID.
@@ -560,7 +785,8 @@ final class HPR_Referral {
 
 		$user_id        = absint( $user_id );
 		$account_status = self::get_user_account_status( $user_id );
-		$friend_coupon  = 'approved' === $account_status ? 'pending_issuance' : ( in_array( $account_status, array( 'rejected', 'inactive' ), true ) ? 'cancelled' : 'pending_approval' );
+		$existing       = $wpdb->get_row( $wpdb->prepare( 'SELECT friend_coupon_id, approved_at FROM ' . self::get_referrals_table() . ' WHERE referred_user_id = %d', $user_id ) );
+		$friend_coupon  = 'approved' === $account_status ? ( $existing && $existing->friend_coupon_id ? 'issued' : 'pending_issuance' ) : ( in_array( $account_status, array( 'rejected', 'inactive' ), true ) ? 'cancelled' : 'pending_approval' );
 		$data           = array(
 			'account_status'       => $account_status,
 			'friend_coupon_status' => $friend_coupon,
@@ -577,12 +803,15 @@ final class HPR_Referral {
 		if ( isset( $data['referrer_coupon_status'] ) ) {
 			$format[] = '%s';
 		}
-		if ( 'approved' === $account_status ) {
+		if ( 'approved' === $account_status && ( ! $existing || ! $existing->approved_at ) ) {
 			$data['approved_at'] = current_time( 'mysql', true );
 			$format[]            = '%s';
 		}
 
 		$wpdb->update( self::get_referrals_table(), $data, array( 'referred_user_id' => $user_id ), $format, array( '%d' ) );
+		if ( 'approved' === $account_status ) {
+			self::maybe_issue_friend_coupon( $user_id );
+		}
 	}
 
 	/**
@@ -592,9 +821,18 @@ final class HPR_Referral {
 	 * @return string
 	 */
 	private static function get_user_account_status( $user_id ) {
-		if ( function_exists( 'um_get_core_page' ) ) {
+		if ( function_exists( 'UM' ) ) {
 			$status = get_user_meta( $user_id, 'account_status', true );
-			return $status ? sanitize_key( $status ) : 'approved';
+			if ( is_string( $status ) && '' !== $status && 'undefined' !== sanitize_key( $status ) ) {
+				return sanitize_key( $status );
+			}
+
+			$um_user = UM()->user();
+			if ( is_object( $um_user ) && method_exists( $um_user, 'is_approved' ) && $um_user->is_approved( absint( $user_id ) ) ) {
+				return 'approved';
+			}
+
+			return 'awaiting_admin_review';
 		}
 
 		return 'approved';
@@ -616,6 +854,8 @@ final class HPR_Referral {
 
 		global $wpdb;
 		$user_id       = get_current_user_id();
+		self::update_referral_account_status( $user_id );
+		self::maybe_issue_friend_coupon( $user_id );
 		$token         = self::get_user_token( $user_id );
 		$page_id       = absint( get_option( 'hpr_referral_account_page_id' ) );
 		$target_url    = $page_id ? get_permalink( $page_id ) : home_url( '/' );
@@ -625,6 +865,9 @@ final class HPR_Referral {
 		$referral_rows = (array) $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM ' . self::get_referrals_table() . ' WHERE referrer_user_id = %d ORDER BY registered_at DESC LIMIT 100', $user_id ) );
 		$approved_count = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM ' . self::get_referrals_table() . ' WHERE referrer_user_id = %d AND account_status = %s', $user_id, 'approved' ) );
 		$personal_referral = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . self::get_referrals_table() . ' WHERE referred_user_id = %d', $user_id ) );
+		$friend_coupon     = $personal_referral && $personal_referral->friend_coupon_id && class_exists( 'WC_Coupon' ) ? new WC_Coupon( absint( $personal_referral->friend_coupon_id ) ) : false;
+		$friend_coupon_code = $friend_coupon && $friend_coupon->get_id() ? $friend_coupon->get_code() : '';
+		$friend_coupon_email_sent = $personal_referral && $personal_referral->friend_coupon_id && absint( get_user_meta( $user_id, 'hpr_friend_coupon_email_sent', true ) ) === absint( $personal_referral->friend_coupon_id );
 		$widget_id         = wp_unique_id( 'hpr-account-link-' );
 		$message           = trim( self::get_settings()['message'] . "\n\n" . $share_url );
 		$email_url         = $share_url ? 'mailto:?subject=' . rawurlencode( 'An invitation to HPR' ) . '&body=' . rawurlencode( $message ) : '';
@@ -649,7 +892,7 @@ final class HPR_Referral {
 			</section>
 			<div class="hpr-account__summary"><div class="hpr-account__metric"><span>Link clicks</span><strong><?php echo esc_html( number_format_i18n( $click_count ) ); ?></strong></div><div class="hpr-account__metric"><span>Registered friends</span><strong><?php echo esc_html( number_format_i18n( $registered_count ) ); ?></strong></div><div class="hpr-account__metric"><span>Approved accounts</span><strong><?php echo esc_html( number_format_i18n( $approved_count ) ); ?></strong></div></div>
 			<?php if ( $personal_referral ) : ?>
-				<section class="hpr-account__section hpr-account__own-status"><h3>Your invitation status</h3><p>This account was registered through a friend’s invitation. Account status: <strong><?php echo esc_html( self::get_status_label( $personal_referral->account_status ) ); ?></strong></p><div class="hpr-account__reward-grid"><div><span>Your first-order coupon</span><strong><?php echo esc_html( self::get_coupon_status_label( $personal_referral->friend_coupon_status, 'friend' ) ); ?></strong></div><div><span>Your referrer’s reward</span><strong><?php echo esc_html( self::get_coupon_status_label( $personal_referral->referrer_coupon_status, 'referrer' ) ); ?></strong></div></div></section>
+				<section class="hpr-account__section hpr-account__own-status"><h3>Your invitation status</h3><p>This account was registered through a friend’s invitation. Account status: <strong><?php echo esc_html( self::get_status_label( $personal_referral->account_status ) ); ?></strong></p><div class="hpr-account__reward-grid"><div><span>Your referral coupon</span><strong><?php echo esc_html( self::get_coupon_status_label( $personal_referral->friend_coupon_status, 'friend' ) ); ?></strong><?php if ( $friend_coupon_code ) : ?><p><code><?php echo esc_html( $friend_coupon_code ); ?></code></p><p><?php echo $friend_coupon_email_sent ? 'We also sent this code to your account email.' : 'Email delivery is pending. Your code is available here.'; ?></p><?php endif; ?></div><div><span>Your referrer’s reward</span><strong><?php echo esc_html( self::get_coupon_status_label( $personal_referral->referrer_coupon_status, 'referrer' ) ); ?></strong></div></div></section>
 			<?php else : ?>
 				<section class="hpr-account__section hpr-account__own-status"><h3>Your invitation status</h3><p>This account was not registered through an invitation link.</p></section>
 			<?php endif; ?>
@@ -664,7 +907,7 @@ final class HPR_Referral {
 				<?php endif; ?>
 				</tbody></table></div>
 			</section>
-			<p class="hpr-account__note">Referral clicks and registrations are tracked. Automatic discount-code creation and order verification are not enabled yet, so coupon statuses are informational and no discount codes are issued in this release.</p>
+			<p class="hpr-account__note">Your unique referral coupon is issued after your account is approved. The referring member’s reward after your first eligible order is not enabled in this release.</p>
 		</div>
 		<?php
 		return ob_get_clean();
@@ -818,6 +1061,12 @@ final class HPR_Referral {
 			'message'     => 'Invite a friend to HPR. Once their researcher account is approved, they’ll get 15% off their first order. After they complete that order, you’ll get 15% off your next one.',
 			'product_ids' => array(),
 			'registration_url' => '',
+			'coupon_prefix' => 'HPR-FRIEND-',
+			'coupon_discount' => 15,
+			'coupon_usage' => 'single',
+			'coupon_expiry_days' => 30,
+			'coupon_minimum_spend' => 0,
+			'coupon_individual_use' => 1,
 		);
 		$saved = get_option( 'hpr_referral_settings', array() );
 		return wp_parse_args( is_array( $saved ) ? $saved : array(), $defaults );

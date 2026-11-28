@@ -4,7 +4,7 @@ Tags: referrals, woocommerce, sharing, coupons
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.3.1
+Stable tag: 0.4.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -16,7 +16,9 @@ HPR Refer a Friend adds a button that opens an invitation panel with a visible p
 
 Signed-in customers receive a stable random invite link. Valid clicks are recorded, first-touch attribution is retained in a secure, HTTP-only first-party cookie for 30 days, and the browser is redirected to the same page without the referral parameter. When an invited person registers, the referral is linked to their account. Ultimate Member approval states are synchronized when Ultimate Member is active.
 
-Version 0.3.1 displays referral dashboards inside WooCommerce My Account and Ultimate Member account tabs when those plugins are active. Version 0.3.0 displays link clicks, referred registrations, account approval, and pending reward states. Automatic discount-code creation and WooCommerce order verification are not enabled yet.
+Version 0.4.0 creates a unique WooCommerce coupon for a referred member after Ultimate Member approves the account. By default, it is restricted to the member's first paid order. The coupon is tied to the member's email, shown in the Referrals & Rewards dashboard, and sent by email. The referrer's reward after the friend's first eligible order is not enabled yet.
+
+Coupon defaults are a 15% discount, the `HPR-FRIEND-` prefix, one total use, 30 days validity, no minimum spend, and no combining with other coupons. In the default one-use mode, the coupon is limited to the referred member's first paid order. The settings can instead allow repeat use.
 
 Plugin author: Mikhail Kyrychenko (mikhail.kyrychenko@gmail.com).
 
@@ -32,8 +34,8 @@ Plugin author: Mikhail Kyrychenko (mikhail.kyrychenko@gmail.com).
 
 = Does this version issue discount coupons? =
 
-No. This release records clicks and referred registrations and displays reward progress. Real coupon creation and eligible-order checks are planned for a later release.
+Yes. A unique 15% coupon is created and emailed to an invited member after Ultimate Member approves their account. By default, it is restricted to that member's first paid order. The referrer's reward after the friend's first eligible order is planned for a later release.
 
 = Is WooCommerce required? =
 
-No. The shortcode works without WooCommerce. WooCommerce is only needed for product selection and automatic product-page placement.
+The sharing shortcode works without WooCommerce. Coupon creation, order eligibility checks, product selection, and automatic product-page placement require WooCommerce.
