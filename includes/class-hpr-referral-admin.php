@@ -63,6 +63,7 @@ final class HPR_Referral_Admin {
 
 		return array(
 			'button_text' => isset( $input['button_text'] ) ? sanitize_text_field( $input['button_text'] ) : $defaults['button_text'],
+			'heading'     => isset( $input['heading'] ) ? sanitize_text_field( $input['heading'] ) : $defaults['heading'],
 			'message'     => isset( $input['message'] ) ? sanitize_textarea_field( $input['message'] ) : $defaults['message'],
 			'product_ids' => $ids,
 		);
@@ -106,6 +107,7 @@ final class HPR_Referral_Admin {
 				<section class="hpr-admin-card">
 					<div class="hpr-admin-card__heading"><span class="hpr-admin-step">01</span><div><h2>Button and invitation</h2><p>Use clear, friendly wording that fits your store.</p></div></div>
 					<div class="hpr-admin-field"><label for="hpr-referral-button-text">Button text</label><input class="regular-text" id="hpr-referral-button-text" type="text" name="hpr_referral_settings[button_text]" value="<?php echo esc_attr( $settings['button_text'] ); ?>" maxlength="80" /><p class="description">Shown on the referral button. Default: “Share the invite”.</p></div>
+					<div class="hpr-admin-field"><label for="hpr-referral-heading">Panel heading</label><input class="regular-text" id="hpr-referral-heading" type="text" name="hpr_referral_settings[heading]" value="<?php echo esc_attr( $settings['heading'] ); ?>" maxlength="120" /><p class="description">The headline shown above your invitation.</p></div>
 					<div class="hpr-admin-field"><label for="hpr-referral-message">Invitation text</label><textarea class="large-text" id="hpr-referral-message" name="hpr_referral_settings[message]" rows="5" maxlength="1000"><?php echo esc_textarea( $settings['message'] ); ?></textarea><p class="description">Shown in the panel and prefilled when a customer shares by email or text.</p></div>
 				</section>
 				<?php if ( class_exists( 'WooCommerce' ) ) : ?>

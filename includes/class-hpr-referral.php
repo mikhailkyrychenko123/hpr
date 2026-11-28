@@ -82,7 +82,7 @@ final class HPR_Referral {
 			</button>
 			<div class="hpr-referral__panel" id="<?php echo esc_attr( $widget_id ); ?>" hidden>
 				<div class="hpr-referral__eyebrow">HPR COMMUNITY</div>
-				<h2 class="hpr-referral__title">Give 15%. Get 15%.</h2>
+				<h2 class="hpr-referral__title"><?php echo esc_html( $settings['heading'] ); ?></h2>
 				<p class="hpr-referral__message"><?php echo nl2br( esc_html( $settings['message'] ) ); ?></p>
 				<div class="hpr-referral__actions" aria-label="Share this invitation">
 					<a class="hpr-referral__action" href="<?php echo esc_url( $email_url ); ?>">
@@ -110,6 +110,7 @@ final class HPR_Referral {
 	public static function get_settings() {
 		$defaults = array(
 			'button_text' => 'Share the invite',
+			'heading'     => 'Give 15%. Get 15%.',
 			'message'     => 'Invite a friend to HPR. Once their researcher account is approved, they’ll get 15% off their first order. After they complete that order, you’ll get 15% off your next one.',
 			'product_ids' => array(),
 		);
