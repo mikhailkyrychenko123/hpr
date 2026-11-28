@@ -16,8 +16,9 @@ final class HPR_Referral {
 	 * @return void
 	 */
 	public static function init() {
-		add_action( 'init', array( __CLASS__, 'maybe_upgrade_schema' ), 0 );
-		add_action( 'init', array( __CLASS__, 'capture_referral' ), 1 );
+		add_action( 'init', array( __CLASS__, 'register_account_endpoint' ), 0 );
+		add_action( 'init', array( __CLASS__, 'maybe_upgrade_schema' ), 1 );
+		add_action( 'init', array( __CLASS__, 'capture_referral' ), 2 );
 		add_action( 'template_redirect', array( __CLASS__, 'prevent_account_page_cache' ), 0 );
 		add_action( 'user_register', array( __CLASS__, 'record_registration' ), 10, 1 );
 		add_action( 'um_registration_complete', array( __CLASS__, 'sync_um_registration' ), 20, 3 );
@@ -26,10 +27,89 @@ final class HPR_Referral {
 		add_action( 'updated_user_meta', array( __CLASS__, 'sync_um_status_meta' ), 10, 4 );
 		add_shortcode( 'hpr_referral_button', array( __CLASS__, 'render_shortcode' ) );
 		add_shortcode( 'hpr_referrals_account', array( __CLASS__, 'render_account_shortcode' ) );
+		add_filter( 'woocommerce_account_menu_items', array( __CLASS__, 'add_woocommerce_account_menu_item' ), 40 );
+		add_action( 'woocommerce_account_hpr-referrals_endpoint', array( __CLASS__, 'render_account_endpoint' ) );
+		add_filter( 'um_account_page_default_tabs_hook', array( __CLASS__, 'add_ultimate_member_account_tab' ), 100 );
+		add_filter( 'um_account_content_hook_hpr_referrals', array( __CLASS__, 'render_ultimate_member_account_tab' ), 20 );
 
 		if ( class_exists( 'WooCommerce' ) ) {
 			add_action( 'woocommerce_single_product_summary', array( __CLASS__, 'render_for_product' ), 35 );
 		}
+	}
+
+	/**
+	 * Register the optional WooCommerce My Account endpoint.
+	 *
+	 * @return void
+	 */
+	public static function register_account_endpoint() {
+		add_rewrite_endpoint( 'hpr-referrals', EP_ROOT | EP_PAGES );
+
+		if ( HPR_REFERRAL_VERSION !== get_option( 'hpr_referral_rewrite_version' ) ) {
+			flush_rewrite_rules( false );
+			update_option( 'hpr_referral_rewrite_version', HPR_REFERRAL_VERSION );
+		}
+	}
+
+	/**
+	 * Add the referral dashboard to the WooCommerce account navigation.
+	 *
+	 * @param array $items Existing account menu items.
+	 * @return array
+	 */
+	public static function add_woocommerce_account_menu_item( $items ) {
+		if ( ! class_exists( 'WooCommerce' ) ) {
+			return $items;
+		}
+
+		$logout = isset( $items['customer-logout'] ) ? $items['customer-logout'] : null;
+		unset( $items['customer-logout'] );
+		$items['hpr-referrals'] = 'Referrals & Rewards';
+
+		if ( null !== $logout ) {
+			$items['customer-logout'] = $logout;
+		}
+
+		return $items;
+	}
+
+	/**
+	 * Render the WooCommerce account endpoint.
+	 *
+	 * @return void
+	 */
+	public static function render_account_endpoint() {
+		echo do_shortcode( '[hpr_referrals_account]' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+	}
+
+	/**
+	 * Add an optional tab to Ultimate Member's account page.
+	 *
+	 * @param array $tabs Existing account tabs.
+	 * @return array
+	 */
+	public static function add_ultimate_member_account_tab( $tabs ) {
+		if ( ! function_exists( 'UM' ) ) {
+			return $tabs;
+		}
+
+		$tabs[150]['hpr_referrals'] = array(
+			'icon'   => 'um-faicon-gift',
+			'title'  => 'Referrals & Rewards',
+			'custom' => true,
+		);
+
+		return $tabs;
+	}
+
+	/**
+	 * Render the Ultimate Member account tab.
+	 *
+	 * @param string $output Existing tab output.
+	 * @return string
+	 */
+	public static function render_ultimate_member_account_tab( $output = '' ) {
+		return do_shortcode( '[hpr_referrals_account]' );
 	}
 
 	/**
@@ -88,7 +168,7 @@ final class HPR_Referral {
 		dbDelta( $events_sql );
 		dbDelta( $referrals_sql );
 		self::ensure_account_page();
-		update_option( 'hpr_referral_db_version', '0.3.0' );
+		update_option( 'hpr_referral_db_version', HPR_REFERRAL_VERSION );
 	}
 
 	/**
@@ -97,7 +177,7 @@ final class HPR_Referral {
 	 * @return void
 	 */
 	public static function maybe_upgrade_schema() {
-		if ( '0.3.0' !== get_option( 'hpr_referral_db_version' ) ) {
+		if ( HPR_REFERRAL_VERSION !== get_option( 'hpr_referral_db_version' ) ) {
 			self::install();
 		}
 	}
@@ -298,9 +378,14 @@ final class HPR_Referral {
 		$has_account_shortcode = false;
 		if ( is_singular() ) {
 			$queried_post = get_post( get_queried_object_id() );
-			$has_account_shortcode = $queried_post && has_shortcode( $queried_post->post_content, 'hpr_referrals_account' );
+			$has_account_shortcode = $queried_post && (
+				has_shortcode( $queried_post->post_content, 'hpr_referrals_account' ) ||
+				has_shortcode( $queried_post->post_content, 'ultimatemember_account' ) ||
+				has_shortcode( $queried_post->post_content, 'ultimatemember' )
+			);
 		}
-		if ( ( $page_id && is_page( $page_id ) ) || $has_account_shortcode ) {
+		$woocommerce_account_endpoint = function_exists( 'is_account_page' ) && is_account_page() && function_exists( 'is_wc_endpoint_url' ) && is_wc_endpoint_url( 'hpr-referrals' );
+		if ( ( $page_id && is_page( $page_id ) ) || $has_account_shortcode || $woocommerce_account_endpoint ) {
 			self::send_no_cache_headers();
 		}
 	}
