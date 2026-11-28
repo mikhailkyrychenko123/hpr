@@ -16,7 +16,7 @@ final class HPR_Referral {
 	 * @return void
 	 */
 	public static function init() {
-		self::maybe_upgrade_schema();
+		add_action( 'init', array( __CLASS__, 'maybe_upgrade_schema' ), 0 );
 		add_action( 'init', array( __CLASS__, 'capture_referral' ), 1 );
 		add_action( 'template_redirect', array( __CLASS__, 'prevent_account_page_cache' ), 0 );
 		add_action( 'user_register', array( __CLASS__, 'record_registration' ), 10, 1 );
@@ -96,7 +96,7 @@ final class HPR_Referral {
 	 *
 	 * @return void
 	 */
-	private static function maybe_upgrade_schema() {
+	public static function maybe_upgrade_schema() {
 		if ( '0.3.0' !== get_option( 'hpr_referral_db_version' ) ) {
 			self::install();
 		}
