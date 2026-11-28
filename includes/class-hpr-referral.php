@@ -18,7 +18,14 @@ final class HPR_Referral {
 	public static function init() {
 		self::maybe_upgrade_schema();
 		add_action( 'init', array( __CLASS__, 'capture_referral' ), 1 );
+		add_action( 'template_redirect', array( __CLASS__, 'prevent_account_page_cache' ), 0 );
+		add_action( 'user_register', array( __CLASS__, 'record_registration' ), 10, 1 );
+		add_action( 'um_registration_complete', array( __CLASS__, 'sync_um_registration' ), 20, 3 );
+		add_action( 'um_after_user_is_approved', array( __CLASS__, 'sync_um_approval' ), 10, 1 );
+		add_action( 'added_user_meta', array( __CLASS__, 'sync_um_status_meta' ), 10, 4 );
+		add_action( 'updated_user_meta', array( __CLASS__, 'sync_um_status_meta' ), 10, 4 );
 		add_shortcode( 'hpr_referral_button', array( __CLASS__, 'render_shortcode' ) );
+		add_shortcode( 'hpr_referrals_account', array( __CLASS__, 'render_account_shortcode' ) );
 
 		if ( class_exists( 'WooCommerce' ) ) {
 			add_action( 'woocommerce_single_product_summary', array( __CLASS__, 'render_for_product' ), 35 );
@@ -37,6 +44,7 @@ final class HPR_Referral {
 		$charset_collate = $wpdb->get_charset_collate();
 		$tokens_table    = self::get_tokens_table();
 		$events_table    = self::get_events_table();
+		$referrals_table = self::get_referrals_table();
 
 		$tokens_sql = "CREATE TABLE {$tokens_table} (
 			user_id bigint(20) unsigned NOT NULL,
@@ -58,9 +66,29 @@ final class HPR_Referral {
 			KEY event_created (event_type,created_at)
 		) {$charset_collate};";
 
+		$referrals_sql = "CREATE TABLE {$referrals_table} (
+			referred_user_id bigint(20) unsigned NOT NULL,
+			referrer_user_id bigint(20) unsigned NOT NULL,
+			token_hash char(64) NOT NULL,
+			account_status varchar(32) NOT NULL DEFAULT 'pending',
+			friend_coupon_status varchar(32) NOT NULL DEFAULT 'pending_approval',
+			referrer_coupon_status varchar(32) NOT NULL DEFAULT 'pending_first_order',
+			registered_at datetime NOT NULL,
+			approved_at datetime NULL,
+			order_id bigint(20) unsigned NULL,
+			friend_coupon_id bigint(20) unsigned NULL,
+			referrer_coupon_id bigint(20) unsigned NULL,
+			PRIMARY KEY  (referred_user_id),
+			KEY referrer_user_id (referrer_user_id),
+			KEY token_hash (token_hash),
+			KEY account_status (account_status)
+		) {$charset_collate};";
+
 		dbDelta( $tokens_sql );
 		dbDelta( $events_sql );
-		update_option( 'hpr_referral_db_version', '0.2.0' );
+		dbDelta( $referrals_sql );
+		self::ensure_account_page();
+		update_option( 'hpr_referral_db_version', '0.3.0' );
 	}
 
 	/**
@@ -69,9 +97,46 @@ final class HPR_Referral {
 	 * @return void
 	 */
 	private static function maybe_upgrade_schema() {
-		if ( '0.2.0' !== get_option( 'hpr_referral_db_version' ) ) {
+		if ( '0.3.0' !== get_option( 'hpr_referral_db_version' ) ) {
 			self::install();
 		}
+	}
+
+	/**
+	 * Create the standalone referral account page once.
+	 *
+	 * @return int
+	 */
+	private static function ensure_account_page() {
+		$page_id = absint( get_option( 'hpr_referral_account_page_id' ) );
+		$page    = $page_id ? get_post( $page_id ) : null;
+		if ( $page && 'trash' !== $page->post_status ) {
+			return $page_id;
+		}
+
+		$existing = get_page_by_path( 'referrals-rewards', OBJECT, 'page' );
+		if ( $existing && has_shortcode( $existing->post_content, 'hpr_referrals_account' ) ) {
+			update_option( 'hpr_referral_account_page_id', $existing->ID );
+			return (int) $existing->ID;
+		}
+
+		$new_page_id = wp_insert_post(
+			array(
+				'post_type'    => 'page',
+				'post_status'  => 'publish',
+				'post_title'   => 'Referrals & Rewards',
+				'post_name'    => 'referrals-rewards',
+				'post_content' => '[hpr_referrals_account]',
+			),
+			true
+		);
+
+		if ( ! is_wp_error( $new_page_id ) && $new_page_id ) {
+			update_option( 'hpr_referral_account_page_id', absint( $new_page_id ) );
+			return absint( $new_page_id );
+		}
+
+		return 0;
 	}
 
 	/**
@@ -92,6 +157,16 @@ final class HPR_Referral {
 	private static function get_events_table() {
 		global $wpdb;
 		return $wpdb->prefix . 'hpr_referral_events';
+	}
+
+	/**
+	 * Get the referral relationship table name.
+	 *
+	 * @return string
+	 */
+	private static function get_referrals_table() {
+		global $wpdb;
+		return $wpdb->prefix . 'hpr_referrals';
 	}
 
 	/**
@@ -179,6 +254,7 @@ final class HPR_Referral {
 			self::redirect_without_referral_param();
 			return;
 		}
+		self::send_no_cache_headers();
 
 		if ( get_current_user_id() !== $referrer_id ) {
 			$wpdb->insert(
@@ -206,9 +282,41 @@ final class HPR_Referral {
 	 * @return void
 	 */
 	private static function redirect_without_referral_param() {
+		self::send_no_cache_headers();
 		$clean_url = remove_query_arg( 'hpr_ref' );
 		wp_safe_redirect( $clean_url ? $clean_url : home_url( '/' ), 302, 'HPR Refer a Friend' );
 		exit;
+	}
+
+	/**
+	 * Prevent shared page caches from storing account-specific referral data.
+	 *
+	 * @return void
+	 */
+	public static function prevent_account_page_cache() {
+		$page_id = absint( get_option( 'hpr_referral_account_page_id' ) );
+		$has_account_shortcode = false;
+		if ( is_singular() ) {
+			$queried_post = get_post( get_queried_object_id() );
+			$has_account_shortcode = $queried_post && has_shortcode( $queried_post->post_content, 'hpr_referrals_account' );
+		}
+		if ( ( $page_id && is_page( $page_id ) ) || $has_account_shortcode ) {
+			self::send_no_cache_headers();
+		}
+	}
+
+	/**
+	 * Tell WordPress and compatible cache plugins not to cache referral pages.
+	 *
+	 * @return void
+	 */
+	private static function send_no_cache_headers() {
+		if ( ! defined( 'DONOTCACHEPAGE' ) ) {
+			define( 'DONOTCACHEPAGE', true );
+		}
+		if ( ! headers_sent() ) {
+			nocache_headers();
+		}
 	}
 
 	/**
@@ -253,6 +361,273 @@ final class HPR_Referral {
 		global $wpdb;
 		$referrer_id = absint( $wpdb->get_var( $wpdb->prepare( 'SELECT user_id FROM ' . self::get_tokens_table() . ' WHERE token_hash = %s', hash( 'sha256', $token ) ) ) );
 		return get_current_user_id() === $referrer_id ? 0 : $referrer_id;
+	}
+
+	/**
+	 * Attribute a newly registered account to the saved first-touch referral.
+	 *
+	 * @param int $user_id New WordPress user ID.
+	 * @return void
+	 */
+	public static function record_registration( $user_id ) {
+		global $wpdb;
+
+		$user_id = absint( $user_id );
+		if ( ! $user_id || ( is_admin() && ! wp_doing_ajax() ) ) {
+			return;
+		}
+
+		$referrer_id = self::get_cookie_referrer_id();
+		if ( ! $referrer_id || $referrer_id === $user_id ) {
+			return;
+		}
+
+		$existing_referral = $wpdb->get_var( $wpdb->prepare( 'SELECT referred_user_id FROM ' . self::get_referrals_table() . ' WHERE referred_user_id = %d', $user_id ) );
+		if ( $existing_referral ) {
+			return;
+		}
+
+		$token      = isset( $_COOKIE['hpr_referral'] ) && is_string( $_COOKIE['hpr_referral'] ) ? strtolower( sanitize_text_field( wp_unslash( $_COOKIE['hpr_referral'] ) ) ) : '';
+		$token_hash = preg_match( '/^[a-f0-9]{48}$/', $token ) ? hash( 'sha256', $token ) : '';
+		if ( ! $token_hash ) {
+			return;
+		}
+
+		$account_status      = self::get_user_account_status( $user_id );
+		$friend_coupon_state = 'approved' === $account_status ? 'pending_issuance' : 'pending_approval';
+		$inserted            = $wpdb->insert(
+			self::get_referrals_table(),
+			array(
+				'referred_user_id'      => $user_id,
+				'referrer_user_id'      => $referrer_id,
+				'token_hash'            => $token_hash,
+				'account_status'        => $account_status,
+				'friend_coupon_status'  => $friend_coupon_state,
+				'referrer_coupon_status' => 'pending_first_order',
+				'registered_at'         => current_time( 'mysql', true ),
+				'approved_at'           => 'approved' === $account_status ? current_time( 'mysql', true ) : null,
+			),
+			array( '%d', '%d', '%s', '%s', '%s', '%s', '%s', '%s' )
+		);
+
+		if ( false === $inserted ) {
+			return;
+		}
+
+		$wpdb->insert(
+			self::get_events_table(),
+			array(
+				'referrer_user_id' => $referrer_id,
+				'token_hash'       => $token_hash,
+				'event_type'       => 'registration',
+				'created_at'       => current_time( 'mysql', true ),
+			),
+			array( '%d', '%s', '%s', '%s' )
+		);
+	}
+
+	/**
+	 * Sync the final approval state after an Ultimate Member registration.
+	 *
+	 * @param int   $user_id        Registered user ID.
+	 * @param array $submitted_data Registration data.
+	 * @param array $form_data      Ultimate Member form data.
+	 * @return void
+	 */
+	public static function sync_um_registration( $user_id, $submitted_data = array(), $form_data = array() ) {
+		self::record_registration( $user_id );
+		self::update_referral_account_status( $user_id );
+	}
+
+	/**
+	 * Sync a later Ultimate Member approval action.
+	 *
+	 * @param int $user_id Approved user ID.
+	 * @return void
+	 */
+	public static function sync_um_approval( $user_id ) {
+		self::update_referral_account_status( $user_id );
+	}
+
+	/**
+	 * Keep referral state aligned when Ultimate Member changes account_status.
+	 *
+	 * @param int    $meta_id    User meta ID.
+	 * @param int    $user_id    User ID.
+	 * @param string $meta_key   Meta key.
+	 * @param mixed  $meta_value Meta value.
+	 * @return void
+	 */
+	public static function sync_um_status_meta( $meta_id, $user_id, $meta_key, $meta_value ) {
+		if ( 'account_status' === $meta_key ) {
+			self::update_referral_account_status( $user_id );
+		}
+	}
+
+	/**
+	 * Update stored referral progress from the member account state.
+	 *
+	 * @param int $user_id Referred user ID.
+	 * @return void
+	 */
+	private static function update_referral_account_status( $user_id ) {
+		global $wpdb;
+
+		$user_id        = absint( $user_id );
+		$account_status = self::get_user_account_status( $user_id );
+		$friend_coupon  = 'approved' === $account_status ? 'pending_issuance' : ( in_array( $account_status, array( 'rejected', 'inactive' ), true ) ? 'cancelled' : 'pending_approval' );
+		$data           = array(
+			'account_status'       => $account_status,
+			'friend_coupon_status' => $friend_coupon,
+		);
+		if ( in_array( $account_status, array( 'rejected', 'inactive' ), true ) ) {
+			$data['referrer_coupon_status'] = 'cancelled';
+		} elseif ( 'approved' === $account_status ) {
+			$current_reward_status = $wpdb->get_var( $wpdb->prepare( 'SELECT referrer_coupon_status FROM ' . self::get_referrals_table() . ' WHERE referred_user_id = %d', $user_id ) );
+			if ( 'cancelled' === $current_reward_status ) {
+				$data['referrer_coupon_status'] = 'pending_first_order';
+			}
+		}
+		$format = array( '%s', '%s' );
+		if ( isset( $data['referrer_coupon_status'] ) ) {
+			$format[] = '%s';
+		}
+		if ( 'approved' === $account_status ) {
+			$data['approved_at'] = current_time( 'mysql', true );
+			$format[]            = '%s';
+		}
+
+		$wpdb->update( self::get_referrals_table(), $data, array( 'referred_user_id' => $user_id ), $format, array( '%d' ) );
+	}
+
+	/**
+	 * Resolve an account's approval state from Ultimate Member when available.
+	 *
+	 * @param int $user_id User ID.
+	 * @return string
+	 */
+	private static function get_user_account_status( $user_id ) {
+		if ( function_exists( 'um_get_core_page' ) ) {
+			$status = get_user_meta( $user_id, 'account_status', true );
+			return $status ? sanitize_key( $status ) : 'approved';
+		}
+
+		return 'approved';
+	}
+
+	/**
+	 * Render a private referral dashboard for the signed-in account.
+	 *
+	 * @return string
+	 */
+	public static function render_account_shortcode() {
+		if ( ! is_user_logged_in() ) {
+			ob_start();
+			?>
+			<div class="hpr-account hpr-account--guest"><h2>Referrals &amp; Rewards</h2><p>Sign in to see your invitation link and referral activity.</p><div class="hpr-referral__member-actions"><a href="<?php echo esc_url( self::get_login_url() ); ?>">Sign in</a><a href="<?php echo esc_url( self::get_registration_url() ); ?>">Create an account</a></div></div>
+			<?php
+			return ob_get_clean();
+		}
+
+		global $wpdb;
+		$user_id       = get_current_user_id();
+		$token         = self::get_user_token( $user_id );
+		$page_id       = absint( get_option( 'hpr_referral_account_page_id' ) );
+		$target_url    = $page_id ? get_permalink( $page_id ) : home_url( '/' );
+		$share_url     = $token ? add_query_arg( 'hpr_ref', $token, $target_url ) : '';
+		$click_count   = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM ' . self::get_events_table() . ' WHERE referrer_user_id = %d AND event_type = %s', $user_id, 'click' ) );
+		$registered_count = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM ' . self::get_referrals_table() . ' WHERE referrer_user_id = %d', $user_id ) );
+		$referral_rows = (array) $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM ' . self::get_referrals_table() . ' WHERE referrer_user_id = %d ORDER BY registered_at DESC LIMIT 100', $user_id ) );
+		$approved_count = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM ' . self::get_referrals_table() . ' WHERE referrer_user_id = %d AND account_status = %s', $user_id, 'approved' ) );
+		$personal_referral = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . self::get_referrals_table() . ' WHERE referred_user_id = %d', $user_id ) );
+		$widget_id         = wp_unique_id( 'hpr-account-link-' );
+		$message           = trim( self::get_settings()['message'] . "\n\n" . $share_url );
+		$email_url         = $share_url ? 'mailto:?subject=' . rawurlencode( 'An invitation to HPR' ) . '&body=' . rawurlencode( $message ) : '';
+		$sms_url           = $share_url ? 'sms:?body=' . rawurlencode( $message ) : '';
+
+		wp_enqueue_style( 'hpr-referral', HPR_REFERRAL_URL . 'assets/css/frontend.css', array(), HPR_REFERRAL_VERSION );
+		wp_enqueue_script( 'hpr-referral', HPR_REFERRAL_URL . 'assets/js/frontend.js', array(), HPR_REFERRAL_VERSION, true );
+
+		ob_start();
+		?>
+		<div class="hpr-account">
+			<header class="hpr-account__header"><p class="hpr-referral__eyebrow">HPR COMMUNITY</p><h2>Your referral dashboard</h2><p>Share your invite and follow its progress.</p></header>
+			<section class="hpr-account__section hpr-account__share">
+				<h3>Your personal invite link</h3>
+				<?php if ( $share_url ) : ?>
+					<div class="hpr-referral__link-field"><label for="<?php echo esc_attr( $widget_id ); ?>">Invitation link</label><div class="hpr-referral__link-row"><input id="<?php echo esc_attr( $widget_id ); ?>" type="url" value="<?php echo esc_attr( $share_url ); ?>" readonly /><button class="hpr-referral__copy-link" type="button" data-hpr-copy="<?php echo esc_attr( $share_url ); ?>">Copy link</button></div></div>
+					<div class="hpr-referral__actions" aria-label="Share this invitation"><a class="hpr-referral__action" href="<?php echo esc_url( $email_url ); ?>"><span>Send by email</span></a><a class="hpr-referral__action" href="<?php echo esc_attr( $sms_url ); ?>"><span>Send by text</span></a></div>
+				<?php else : ?>
+					<p>Your invite link could not be created right now. Please try again later.</p>
+				<?php endif; ?>
+				<p class="hpr-referral__status" role="status" aria-live="polite"></p>
+			</section>
+			<div class="hpr-account__summary"><div class="hpr-account__metric"><span>Link clicks</span><strong><?php echo esc_html( number_format_i18n( $click_count ) ); ?></strong></div><div class="hpr-account__metric"><span>Registered friends</span><strong><?php echo esc_html( number_format_i18n( $registered_count ) ); ?></strong></div><div class="hpr-account__metric"><span>Approved accounts</span><strong><?php echo esc_html( number_format_i18n( $approved_count ) ); ?></strong></div></div>
+			<?php if ( $personal_referral ) : ?>
+				<section class="hpr-account__section hpr-account__own-status"><h3>Your invitation status</h3><p>This account was registered through a friend’s invitation. Account status: <strong><?php echo esc_html( self::get_status_label( $personal_referral->account_status ) ); ?></strong></p><div class="hpr-account__reward-grid"><div><span>Your first-order coupon</span><strong><?php echo esc_html( self::get_coupon_status_label( $personal_referral->friend_coupon_status, 'friend' ) ); ?></strong></div><div><span>Your referrer’s reward</span><strong><?php echo esc_html( self::get_coupon_status_label( $personal_referral->referrer_coupon_status, 'referrer' ) ); ?></strong></div></div></section>
+			<?php else : ?>
+				<section class="hpr-account__section hpr-account__own-status"><h3>Your invitation status</h3><p>This account was not registered through an invitation link.</p></section>
+			<?php endif; ?>
+			<section class="hpr-account__section"><div class="hpr-account__section-heading"><div><h3>People you invited</h3><p>Only referral activity linked to your personal invitation is shown here. The table lists your 100 most recent registrations.</p></div></div>
+				<div class="hpr-account__table-wrap"><table><thead><tr><th>Member</th><th>Registered</th><th>Account status</th><th>Friend coupon</th><th>Your reward</th></tr></thead><tbody>
+				<?php if ( $referral_rows ) : ?>
+					<?php foreach ( $referral_rows as $referral_row ) : ?>
+						<tr><td>Referred member</td><td><?php echo esc_html( get_date_from_gmt( $referral_row->registered_at, 'Y-m-d' ) ); ?></td><td><?php echo esc_html( self::get_status_label( $referral_row->account_status ) ); ?></td><td><?php echo esc_html( self::get_coupon_status_label( $referral_row->friend_coupon_status, 'friend' ) ); ?></td><td><?php echo esc_html( self::get_coupon_status_label( $referral_row->referrer_coupon_status, 'referrer' ) ); ?></td></tr>
+					<?php endforeach; ?>
+				<?php else : ?>
+					<tr><td colspan="5" class="hpr-account__empty">No friends have registered through your link yet.</td></tr>
+				<?php endif; ?>
+				</tbody></table></div>
+			</section>
+			<p class="hpr-account__note">Referral clicks and registrations are tracked. Automatic discount-code creation and order verification are not enabled yet, so coupon statuses are informational and no discount codes are issued in this release.</p>
+		</div>
+		<?php
+		return ob_get_clean();
+	}
+
+	/**
+	 * Format an account approval state for the dashboard.
+	 *
+	 * @param string $status Stored status.
+	 * @return string
+	 */
+	private static function get_status_label( $status ) {
+		$labels = array(
+			'approved'                    => 'Approved',
+			'awaiting_admin_review'       => 'Pending approval',
+			'awaiting_email_confirmation' => 'Email confirmation pending',
+			'checkmail'                   => 'Email confirmation pending',
+			'pending'                     => 'Pending approval',
+			'rejected'                    => 'Rejected',
+			'inactive'                    => 'Inactive',
+		);
+		return isset( $labels[ $status ] ) ? $labels[ $status ] : 'Registered';
+	}
+
+	/**
+	 * Format a current reward state without implying a code has been issued.
+	 *
+	 * @param string $status Reward state.
+	 * @param string $type   Friend or referrer reward.
+	 * @return string
+	 */
+	private static function get_coupon_status_label( $status, $type ) {
+		if ( 'issued' === $status ) {
+			return 'Issued';
+		}
+		if ( 'pending_approval' === $status ) {
+			return 'Pending account approval';
+		}
+		if ( 'pending_first_order' === $status ) {
+			return 'Pending first eligible order';
+		}
+		if ( 'cancelled' === $status ) {
+			return 'Not eligible';
+		}
+		if ( 'pending_issuance' === $status ) {
+			return 'friend' === $type ? 'Pending first-order coupon setup' : 'Pending next-order coupon setup';
+		}
+		return 'Pending';
 	}
 
 	/**

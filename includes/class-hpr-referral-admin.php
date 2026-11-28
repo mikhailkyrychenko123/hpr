@@ -99,6 +99,8 @@ final class HPR_Referral_Admin {
 			return;
 		}
 		$settings = HPR_Referral::get_settings();
+		$account_page_id  = absint( get_option( 'hpr_referral_account_page_id' ) );
+		$account_page_url = $account_page_id ? get_permalink( $account_page_id ) : '';
 		?>
 		<div class="wrap hpr-referral-admin">
 			<div class="hpr-admin-header"><div class="hpr-admin-mark"><span class="dashicons dashicons-share" aria-hidden="true"></span></div><div><p class="hpr-admin-kicker">HPR REFER A FRIEND</p><h1>Settings</h1><p>Customize your invitation and choose where it appears.</p></div></div>
@@ -125,7 +127,8 @@ final class HPR_Referral_Admin {
 				<?php else : ?>
 					<section class="hpr-admin-card hpr-admin-card--muted"><div class="hpr-admin-card__heading"><span class="hpr-admin-step">02</span><div><h2>Product placement</h2><p>Install and activate WooCommerce to select products for automatic placement. The shortcode remains available.</p></div></div></section>
 				<?php endif; ?>
-				<section class="hpr-admin-card hpr-admin-card--shortcode"><div class="hpr-admin-card__heading"><span class="hpr-admin-step">03</span><div><h2>Place it anywhere</h2><p>Add this shortcode to a page, post, or shortcode block.</p></div></div><code>[hpr_referral_button]</code></section>
+				<section class="hpr-admin-card hpr-admin-card--shortcode"><div class="hpr-admin-card__heading"><span class="hpr-admin-step">03</span><div><h2>Sharing button</h2><p>Add the share button to any page, post, or shortcode block.</p></div></div><code>[hpr_referral_button]</code></section>
+				<section class="hpr-admin-card hpr-admin-card--shortcode"><div class="hpr-admin-card__heading"><span class="hpr-admin-step">04</span><div><h2>Member referral page</h2><p>The plugin creates this page automatically for signed-in members. It shows the personal link, referral clicks, registered friends, account approval, and reward status.</p></div></div><p><strong>Page:</strong> <?php if ( $account_page_url ) : ?><a href="<?php echo esc_url( $account_page_url ); ?>" target="_blank" rel="noopener noreferrer"><?php echo esc_html( $account_page_url ); ?></a><?php else : ?>Created automatically when the plugin is activated or updated.<?php endif; ?></p><p><strong>Shortcode:</strong> <code>[hpr_referrals_account]</code></p><p class="description">Use this shortcode to display the same member page on another page. Automatic discount-code creation and order verification are not enabled in this release.</p></section>
 				<?php submit_button( __( 'Save settings', 'hpr-referral' ), 'primary hpr-save-button' ); ?>
 			</form>
 		</div>
@@ -133,7 +136,7 @@ final class HPR_Referral_Admin {
 	}
 
 	/**
-	 * Render the first-release statistics page.
+	 * Render the referral statistics page.
 	 *
 	 * @return void
 	 */
@@ -143,22 +146,27 @@ final class HPR_Referral_Admin {
 		}
 		global $wpdb;
 		$events_table = $wpdb->prefix . 'hpr_referral_events';
+		$referrals_table = $wpdb->prefix . 'hpr_referrals';
 		$total_clicks = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$events_table} WHERE event_type = 'click'" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		$click_rows   = $wpdb->get_results( "SELECT referrer_user_id, COUNT(*) AS click_count, MAX(created_at) AS last_click FROM {$events_table} WHERE event_type = 'click' GROUP BY referrer_user_id ORDER BY last_click DESC LIMIT 25" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$registered_count = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$referrals_table}" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$approved_count   = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$referrals_table} WHERE account_status = 'approved'" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		?>
 		<div class="wrap hpr-referral-admin">
 			<div class="hpr-admin-header"><div class="hpr-admin-mark"><span class="dashicons dashicons-chart-area" aria-hidden="true"></span></div><div><p class="hpr-admin-kicker">HPR REFER A FRIEND</p><h1>Statistics</h1><p>A clear view of each referral, from invitation to reward.</p></div></div>
 			<?php self::render_status_notice(); ?>
 			<div class="hpr-admin-stats-grid" aria-label="Referral program overview">
 				<div class="hpr-stat-card"><span class="hpr-stat-card__label">Invite link clicks</span><strong><?php echo esc_html( number_format_i18n( $total_clicks ) ); ?></strong><span>Tracked referral link visits</span></div>
-				<div class="hpr-stat-card"><span class="hpr-stat-card__label">Approved accounts</span><strong>—</strong><span>Ultimate Member integration planned</span></div>
+				<div class="hpr-stat-card"><span class="hpr-stat-card__label">Registered friends</span><strong><?php echo esc_html( number_format_i18n( $registered_count ) ); ?></strong><span><?php echo esc_html( number_format_i18n( $approved_count ) ); ?> approved accounts</span></div>
 				<div class="hpr-stat-card"><span class="hpr-stat-card__label">Eligible orders</span><strong>—</strong><span>WooCommerce rewards planned</span></div>
 			</div>
-			<section class="hpr-admin-card hpr-admin-table-card"><div class="hpr-admin-card__heading"><div><h2>Referral activity</h2><p>Clicks are counted when a valid personal referral link is opened. Account and order events will be added in a later release.</p></div></div><div class="hpr-admin-table-wrap"><table class="widefat striped"><thead><tr><th>Referring account</th><th>Link clicks</th><th>Last click (UTC)</th><th>Approved friends</th><th>Eligible orders</th></tr></thead><tbody>
+			<section class="hpr-admin-card hpr-admin-table-card"><div class="hpr-admin-card__heading"><div><h2>Referral activity</h2><p>Link clicks and registrations are tracked. Eligible orders and real coupon codes will appear after those integrations are enabled.</p></div></div><div class="hpr-admin-table-wrap"><table class="widefat striped"><thead><tr><th>Referring account</th><th>Link clicks</th><th>Registered friends</th><th>Approved friends</th><th>Last click (UTC)</th></tr></thead><tbody>
 				<?php if ( $click_rows ) : ?>
 					<?php foreach ( $click_rows as $click_row ) : ?>
 						<?php $referrer = get_userdata( $click_row->referrer_user_id ); ?>
-						<tr><td><?php echo esc_html( $referrer ? $referrer->display_name : sprintf( 'Deleted user #%d', $click_row->referrer_user_id ) ); ?></td><td><?php echo esc_html( number_format_i18n( $click_row->click_count ) ); ?></td><td><?php echo esc_html( $click_row->last_click ); ?></td><td>—</td><td>—</td></tr>
+						<?php $user_registered_count = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$referrals_table} WHERE referrer_user_id = %d", $click_row->referrer_user_id ) ); ?>
+						<?php $user_approved_count = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$referrals_table} WHERE referrer_user_id = %d AND account_status = 'approved'", $click_row->referrer_user_id ) ); ?>
+						<tr><td><?php echo esc_html( $referrer ? $referrer->display_name : sprintf( 'Deleted user #%d', $click_row->referrer_user_id ) ); ?></td><td><?php echo esc_html( number_format_i18n( $click_row->click_count ) ); ?></td><td><?php echo esc_html( number_format_i18n( $user_registered_count ) ); ?></td><td><?php echo esc_html( number_format_i18n( $user_approved_count ) ); ?></td><td><?php echo esc_html( $click_row->last_click ); ?></td></tr>
 					<?php endforeach; ?>
 				<?php else : ?>
 					<tr><td colspan="5" class="hpr-empty-state">No referral link clicks yet.</td></tr>
@@ -174,7 +182,7 @@ final class HPR_Referral_Admin {
 	 * @return void
 	 */
 	private static function render_status_notice() {
-		?><div class="notice notice-info hpr-release-notice"><p><strong>Version 0.2 — referral links and click tracking.</strong> Signed-in customers get a personal invite link; clicks are recorded and the URL is cleaned after first arrival. Account approval syncing and automatic coupon creation are planned for a later release; discounts are not issued by this version.</p></div><?php
+		?><div class="notice notice-info hpr-release-notice"><p><strong>Version 0.3 — member referral dashboard.</strong> Personal links, clicks, referral registrations, and Ultimate Member approval status are tracked. Coupon states are displayed, but real coupon creation and order verification are not active yet.</p></div><?php
 	}
 }
 
