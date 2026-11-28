@@ -4,7 +4,7 @@ Tags: referrals, woocommerce, sharing, coupons
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.4.1
+Stable tag: 0.4.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -16,7 +16,7 @@ HPR Refer a Friend adds a button that opens an invitation panel with a visible p
 
 Signed-in customers receive a stable random invite link. Valid clicks are recorded, first-touch attribution is retained in a secure, HTTP-only first-party cookie for 30 days, and the browser is redirected to the same page without the referral parameter. When an invited person registers, the referral is linked to their account. Ultimate Member approval states are synchronized when Ultimate Member is active.
 
-Version 0.4.1 creates a unique WooCommerce coupon for a referred member after Ultimate Member approves the account. By default, it is restricted to the member's first paid order. The coupon is tied to the member's email, shown in the Referrals & Rewards dashboard, and sent by email using an editable subject and message. The referrer's reward after the friend's first eligible order is not enabled yet.
+Version 0.4.2 creates a unique WooCommerce coupon for a referred member after Ultimate Member approves the account. By default, it is restricted to the member's first paid order. The coupon is tied to the member's email, shown in the Referrals & Rewards dashboard, and sent by email using an editable subject and message. The registration page URL is auto-detected and its manual setting is hidden for now. The referrer's reward after the friend's first eligible order is not enabled yet.
 
 Coupon defaults are a 15% discount, the `HPR-FRIEND-` prefix, one total use, 30 days validity, no minimum spend, and no combining with other coupons. In the default one-use mode, the coupon is limited to the referred member's first paid order. The settings can instead allow repeat use. The coupon email subject and plain-text body are editable, with placeholders for the member name, coupon code, discount, usage, expiry, account link, and site name. Email delivery uses WordPress mail, so configured SMTP plugins can process it normally.
 

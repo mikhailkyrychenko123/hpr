@@ -126,7 +126,6 @@ final class HPR_Referral_Admin {
 					<div class="hpr-admin-field"><label for="hpr-referral-button-text">Button text</label><input class="regular-text" id="hpr-referral-button-text" type="text" name="hpr_referral_settings[button_text]" value="<?php echo esc_attr( $settings['button_text'] ); ?>" maxlength="80" /><p class="description">Shown on the referral button. Default: “Share the invite”.</p></div>
 					<div class="hpr-admin-field"><label for="hpr-referral-heading">Panel heading</label><input class="regular-text" id="hpr-referral-heading" type="text" name="hpr_referral_settings[heading]" value="<?php echo esc_attr( $settings['heading'] ); ?>" maxlength="120" /><p class="description">The headline shown above your invitation.</p></div>
 					<div class="hpr-admin-field"><label for="hpr-referral-message">Invitation text</label><textarea class="large-text" id="hpr-referral-message" name="hpr_referral_settings[message]" rows="5" maxlength="1000"><?php echo esc_textarea( $settings['message'] ); ?></textarea><p class="description">Shown in the panel and prefilled when a customer shares by email or text.</p></div>
-					<div class="hpr-admin-field"><label for="hpr-referral-registration-url">Registration page URL <span class="description">(optional)</span></label><input class="regular-text" id="hpr-referral-registration-url" type="url" name="hpr_referral_settings[registration_url]" value="<?php echo esc_attr( $settings['registration_url'] ); ?>" placeholder="Auto-detect from Ultimate Member or WooCommerce" /><p class="description">Used for guests who want a personal referral link. Leave blank to detect the Ultimate Member registration page, then WooCommerce My account.</p></div>
 				</section>
 				<section class="hpr-admin-card">
 					<div class="hpr-admin-card__heading"><span class="hpr-admin-step">02</span><div><h2>Friend coupon</h2><p>Issue a unique first-order coupon after Ultimate Member approves an invited account.</p></div></div>
@@ -213,7 +212,7 @@ final class HPR_Referral_Admin {
 	 * @return void
 	 */
 	private static function render_status_notice() {
-		?><div class="notice notice-info hpr-release-notice"><p><strong>Version 0.4.1 — configurable referral coupon emails.</strong> Coupon emails can be customized in HPR Referrals &gt; Settings. The message is sent through WordPress mail and uses any configured SMTP plugin.</p></div><?php
+		?><div class="notice notice-info hpr-release-notice"><p><strong>Version 0.4.2 — simplified settings.</strong> Registration destination is auto-detected. Coupon emails can be customized in HPR Referrals &gt; Settings and sent through WordPress mail using any configured SMTP plugin.</p></div><?php
 	}
 }
 
