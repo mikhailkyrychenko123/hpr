@@ -251,7 +251,8 @@ final class HPR_Referral {
 		}
 
 		global $wpdb;
-		return absint( $wpdb->get_var( $wpdb->prepare( 'SELECT user_id FROM ' . self::get_tokens_table() . ' WHERE token_hash = %s', hash( 'sha256', $token ) ) ) );
+		$referrer_id = absint( $wpdb->get_var( $wpdb->prepare( 'SELECT user_id FROM ' . self::get_tokens_table() . ' WHERE token_hash = %s', hash( 'sha256', $token ) ) ) );
+		return get_current_user_id() === $referrer_id ? 0 : $referrer_id;
 	}
 
 	/**

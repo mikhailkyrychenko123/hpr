@@ -158,7 +158,7 @@ final class HPR_Referral_Admin {
 				<?php if ( $click_rows ) : ?>
 					<?php foreach ( $click_rows as $click_row ) : ?>
 						<?php $referrer = get_userdata( $click_row->referrer_user_id ); ?>
-						<tr><td><?php echo esc_html( $referrer ? $referrer->display_name : sprintf( 'Deleted user #%d', $click_row->referrer_user_id ) ); ?></td><td><?php echo esc_html( number_format_i18n( $click_row->click_count ) ); ?></td><td><?php echo esc_html( get_date_from_gmt( $click_row->last_click, 'Y-m-d H:i' ) ); ?></td><td>—</td><td>—</td></tr>
+						<tr><td><?php echo esc_html( $referrer ? $referrer->display_name : sprintf( 'Deleted user #%d', $click_row->referrer_user_id ) ); ?></td><td><?php echo esc_html( number_format_i18n( $click_row->click_count ) ); ?></td><td><?php echo esc_html( $click_row->last_click ); ?></td><td>—</td><td>—</td></tr>
 					<?php endforeach; ?>
 				<?php else : ?>
 					<tr><td colspan="5" class="hpr-empty-state">No referral link clicks yet.</td></tr>
