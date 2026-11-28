@@ -4,7 +4,7 @@ Tags: referrals, woocommerce, sharing, coupons
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.4.0
+Stable tag: 0.4.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -16,9 +16,9 @@ HPR Refer a Friend adds a button that opens an invitation panel with a visible p
 
 Signed-in customers receive a stable random invite link. Valid clicks are recorded, first-touch attribution is retained in a secure, HTTP-only first-party cookie for 30 days, and the browser is redirected to the same page without the referral parameter. When an invited person registers, the referral is linked to their account. Ultimate Member approval states are synchronized when Ultimate Member is active.
 
-Version 0.4.0 creates a unique WooCommerce coupon for a referred member after Ultimate Member approves the account. By default, it is restricted to the member's first paid order. The coupon is tied to the member's email, shown in the Referrals & Rewards dashboard, and sent by email. The referrer's reward after the friend's first eligible order is not enabled yet.
+Version 0.4.1 creates a unique WooCommerce coupon for a referred member after Ultimate Member approves the account. By default, it is restricted to the member's first paid order. The coupon is tied to the member's email, shown in the Referrals & Rewards dashboard, and sent by email using an editable subject and message. The referrer's reward after the friend's first eligible order is not enabled yet.
 
-Coupon defaults are a 15% discount, the `HPR-FRIEND-` prefix, one total use, 30 days validity, no minimum spend, and no combining with other coupons. In the default one-use mode, the coupon is limited to the referred member's first paid order. The settings can instead allow repeat use.
+Coupon defaults are a 15% discount, the `HPR-FRIEND-` prefix, one total use, 30 days validity, no minimum spend, and no combining with other coupons. In the default one-use mode, the coupon is limited to the referred member's first paid order. The settings can instead allow repeat use. The coupon email subject and plain-text body are editable, with placeholders for the member name, coupon code, discount, usage, expiry, account link, and site name. Email delivery uses WordPress mail, so configured SMTP plugins can process it normally.
 
 Plugin author: Mikhail Kyrychenko (mikhail.kyrychenko@gmail.com).
 
@@ -26,7 +26,7 @@ Plugin author: Mikhail Kyrychenko (mikhail.kyrychenko@gmail.com).
 
 1. Upload the `hpr-referral` folder to the `/wp-content/plugins/` directory.
 2. Activate the plugin through the Plugins screen in WordPress.
-3. Open HPR Referrals > Settings to customize the button and invitation text and view the member dashboard shortcode.
+3. Open HPR Referrals > Settings to customize the button and invitation text, friend coupon email, and view the member dashboard shortcode.
 4. Add `[hpr_referral_button]` to a page or post, or select WooCommerce products for automatic placement.
 5. The `[hpr_referrals_account]` page is created on activation. The same dashboard appears in WooCommerce My Account and Ultimate Member accounts when those plugins are active. Use the shortcode on another page if desired.
 
@@ -34,7 +34,7 @@ Plugin author: Mikhail Kyrychenko (mikhail.kyrychenko@gmail.com).
 
 = Does this version issue discount coupons? =
 
-Yes. A unique 15% coupon is created and emailed to an invited member after Ultimate Member approves their account. By default, it is restricted to that member's first paid order. The referrer's reward after the friend's first eligible order is planned for a later release.
+Yes. A unique 15% coupon is created and emailed to an invited member after Ultimate Member approves their account. The email subject and message can be customized in HPR Referrals > Settings with placeholders for the member name, coupon code, discount, usage, expiry, account link, and site name. By default, the coupon is restricted to that member's first paid order. The referrer's reward after the friend's first eligible order is planned for a later release.
 
 = Is WooCommerce required? =
 

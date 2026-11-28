@@ -698,14 +698,17 @@ final class HPR_Referral {
 
 		update_user_meta( $user_id, 'hpr_friend_coupon_email_attempt', time() );
 		$expiry       = $coupon->get_date_expires();
-		$expiry_line  = $expiry ? 'Valid until: ' . wp_date( get_option( 'date_format' ), $expiry->getTimestamp() ) . "\n" : '';
+		$expiry_line  = $expiry ? 'Valid until: ' . wp_date( get_option( 'date_format' ), $expiry->getTimestamp() ) : '';
 		$account_page = absint( get_option( 'hpr_referral_account_page_id' ) );
 		$account_url  = $account_page ? get_permalink( $account_page ) : home_url( '/' );
-		$subject      = 'Your HPR referral coupon';
-		$message      = "Your HPR researcher account has been approved.\n\n";
 		$usage_line   = 'yes' === get_post_meta( $coupon_id, '_hpr_referral_first_order_only', true ) ? 'your first eligible paid order' : 'eligible orders';
-		$message     .= sprintf( "Use coupon code %s for %s%% off %s.\n", $coupon->get_code(), wc_format_localized_decimal( $coupon->get_amount() ), $usage_line );
-		$message     .= $expiry_line . "\nYour coupon is also available in your Referrals & Rewards account:\n" . $account_url . "\n";
+		$settings     = self::get_settings();
+		$replacements = array(
+			array( '{first_name}', '{coupon_code}', '{discount_percentage}', '{coupon_usage}', '{coupon_expiry_line}', '{account_url}', '{site_name}' ),
+			array( $user->first_name ? $user->first_name : $user->display_name, $coupon->get_code(), wc_format_localized_decimal( $coupon->get_amount() ), $usage_line, $expiry_line, $account_url, wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES ) ),
+		);
+		$subject      = sanitize_text_field( str_replace( $replacements[0], $replacements[1], $settings['coupon_email_subject'] ) );
+		$message      = str_replace( $replacements[0], $replacements[1], $settings['coupon_email_body'] );
 
 		if ( wp_mail( $user->user_email, $subject, $message ) ) {
 			update_user_meta( $user_id, 'hpr_friend_coupon_email_sent', $coupon_id );
@@ -1067,6 +1070,8 @@ final class HPR_Referral {
 			'coupon_expiry_days' => 30,
 			'coupon_minimum_spend' => 0,
 			'coupon_individual_use' => 1,
+			'coupon_email_subject' => 'Your HPR referral coupon',
+			'coupon_email_body' => "Hi {first_name},\n\nYour HPR researcher account has been approved.\n\nUse coupon code {coupon_code} for {discount_percentage}% off {coupon_usage}.\n{coupon_expiry_line}\nYour coupon is also available in your Referrals & Rewards account:\n{account_url}\n",
 		);
 		$saved = get_option( 'hpr_referral_settings', array() );
 		return wp_parse_args( is_array( $saved ) ? $saved : array(), $defaults );

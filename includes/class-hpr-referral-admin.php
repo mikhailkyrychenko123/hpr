@@ -79,6 +79,8 @@ final class HPR_Referral_Admin {
 			'coupon_expiry_days' => min( 3650, $expiry ),
 			'coupon_minimum_spend' => function_exists( 'wc_format_decimal' ) ? wc_format_decimal( $minimum ) : (string) $minimum,
 			'coupon_individual_use' => isset( $input['coupon_individual_use'] ) ? 1 : 0,
+			'coupon_email_subject' => isset( $input['coupon_email_subject'] ) && '' !== trim( sanitize_text_field( $input['coupon_email_subject'] ) ) ? substr( sanitize_text_field( $input['coupon_email_subject'] ), 0, 200 ) : $defaults['coupon_email_subject'],
+			'coupon_email_body' => isset( $input['coupon_email_body'] ) && '' !== trim( sanitize_textarea_field( $input['coupon_email_body'] ) ) ? substr( sanitize_textarea_field( $input['coupon_email_body'] ), 0, 5000 ) : $defaults['coupon_email_body'],
 		);
 	}
 
@@ -136,6 +138,8 @@ final class HPR_Referral_Admin {
 						<div class="hpr-admin-field"><label for="hpr-referral-coupon-expiry">Expires after (days)</label><input id="hpr-referral-coupon-expiry" type="number" name="hpr_referral_settings[coupon_expiry_days]" value="<?php echo esc_attr( $settings['coupon_expiry_days'] ); ?>" min="0" max="3650" step="1" /><p class="description">Default: 30 days after approval. Enter 0 for no expiry.</p></div>
 						<div class="hpr-admin-field"><label for="hpr-referral-coupon-minimum">Minimum order subtotal</label><input id="hpr-referral-coupon-minimum" type="number" name="hpr_referral_settings[coupon_minimum_spend]" value="<?php echo esc_attr( $settings['coupon_minimum_spend'] ); ?>" min="0" step="0.01" /><p class="description">Default: 0, so there is no minimum spend.</p></div>
 						<div class="hpr-admin-field"><label><input type="checkbox" name="hpr_referral_settings[coupon_individual_use]" value="1" <?php checked( ! empty( $settings['coupon_individual_use'] ) ); ?> /> Prevent combining this coupon with other coupons</label><p class="description">Enabled by default.</p></div>
+						<div class="hpr-admin-field"><label for="hpr-referral-coupon-email-subject">Coupon email subject</label><input class="regular-text" id="hpr-referral-coupon-email-subject" type="text" name="hpr_referral_settings[coupon_email_subject]" value="<?php echo esc_attr( $settings['coupon_email_subject'] ); ?>" maxlength="200" /><p class="description">Available placeholders work in both the subject and message.</p></div>
+						<div class="hpr-admin-field"><label for="hpr-referral-coupon-email-body">Coupon email message</label><textarea class="large-text" id="hpr-referral-coupon-email-body" name="hpr_referral_settings[coupon_email_body]" rows="10" maxlength="5000"><?php echo esc_textarea( $settings['coupon_email_body'] ); ?></textarea><p class="description">Personalize the plain-text email sent after approval. Available placeholders: <code>{first_name}</code>, <code>{coupon_code}</code>, <code>{discount_percentage}</code>, <code>{coupon_usage}</code>, <code>{coupon_expiry_line}</code>, <code>{account_url}</code>, and <code>{site_name}</code>. If there is no expiry, <code>{coupon_expiry_line}</code> is blank. The email uses WordPress mail, so an active SMTP plugin configured for WordPress will handle delivery automatically.</p></div>
 						<p class="description">The coupon is tied to the invited member’s email, shown in their Referrals &amp; Rewards dashboard, and sent by email. Referral coupons are only issued after account approval. The referrer’s reward is not part of this release.</p>
 					<?php else : ?>
 						<p class="description">Install and activate WooCommerce to configure and issue referral coupons.</p>
@@ -209,7 +213,7 @@ final class HPR_Referral_Admin {
 	 * @return void
 	 */
 	private static function render_status_notice() {
-		?><div class="notice notice-info hpr-release-notice"><p><strong>Version 0.4 — referral coupons for invited members.</strong> Unique first-order coupons are created and emailed after Ultimate Member approval. The referrer’s reward after a friend’s first eligible order is not enabled yet.</p></div><?php
+		?><div class="notice notice-info hpr-release-notice"><p><strong>Version 0.4.1 — configurable referral coupon emails.</strong> Coupon emails can be customized in HPR Referrals &gt; Settings. The message is sent through WordPress mail and uses any configured SMTP plugin.</p></div><?php
 	}
 }
 
