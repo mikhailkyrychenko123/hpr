@@ -4,17 +4,17 @@ Tags: referrals, woocommerce, sharing, coupons
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.1.0
+Stable tag: 0.2.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-A responsive referral sharing interface for HPR with configurable invitation copy and optional WooCommerce product placement.
+A responsive referral sharing interface for HPR with individual referral links, click tracking, configurable invitation copy, and optional WooCommerce product placement.
 
 == Description ==
 
-HPR Refer a Friend adds a button that opens an invitation panel with email, text message, and copy-link actions. It includes a shortcode and optional automatic placement on selected WooCommerce product pages.
+HPR Refer a Friend adds a button that opens an invitation panel with a visible personal referral link, email, text message, and copy-link actions. Signed-in customers receive their own random link. The first valid link click is recorded, attribution is retained in a secure, HTTP-only first-party cookie for 30 days, and the browser is redirected to the same page without the referral parameter. Guests are invited to sign in or create an account to get a personal link.
 
-Version 0.1.0 provides the sharing interface only. Referral tracking, Ultimate Member approval integration, and automatic coupon issuance are not included yet.
+Version 0.2.0 records referral link clicks. Ultimate Member approval integration and automatic coupon issuance are not included yet.
 
 Plugin author: Mikhail Kyrychenko (mikhail.kyrychenko@gmail.com).
 

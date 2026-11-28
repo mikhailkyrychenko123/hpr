@@ -20,7 +20,7 @@
 
 		var url = copyButton.getAttribute('data-hpr-copy');
 		var status = copyButton.closest('[data-hpr-referral]').querySelector('.hpr-referral__status');
-		var label = copyButton.querySelector('span');
+		var label = copyButton.querySelector('span') || copyButton;
 		var originalLabel = label.textContent;
 
 		function showCopiedState() {
