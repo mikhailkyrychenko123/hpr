@@ -2,7 +2,7 @@
 /**
  * Plugin Name: HPR Refer a Friend
  * Description: Personal referral links and click tracking with configurable sharing copy and WooCommerce product placement.
- * Version: 0.4.2
+ * Version: 0.4.3
  * Requires at least: 6.4
  * Requires PHP: 7.4
  * Author: Mikhail Kyrychenko
@@ -14,7 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'HPR_REFERRAL_VERSION', '0.4.2' );
+define( 'HPR_REFERRAL_VERSION', '0.4.3' );
 define( 'HPR_REFERRAL_PATH', plugin_dir_path( __FILE__ ) );
 define( 'HPR_REFERRAL_URL', plugin_dir_url( __FILE__ ) );
 

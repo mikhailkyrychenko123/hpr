@@ -97,9 +97,14 @@ final class HPR_Referral_Admin {
 
 		wp_enqueue_style( 'hpr-referral-admin', HPR_REFERRAL_URL . 'assets/css/admin.css', array(), HPR_REFERRAL_VERSION );
 		$page = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : '';
+		$dependencies = array();
 		if ( 'hpr-referral-settings' === $page && class_exists( 'WooCommerce' ) ) {
 			wp_enqueue_script( 'wc-enhanced-select' );
 			wp_enqueue_style( 'woocommerce_admin_styles' );
+			$dependencies[] = 'wc-enhanced-select';
+		}
+		if ( 'hpr-referral-settings' === $page ) {
+			wp_enqueue_script( 'hpr-referral-admin', HPR_REFERRAL_URL . 'assets/js/admin.js', $dependencies, HPR_REFERRAL_VERSION, true );
 		}
 	}
 
@@ -212,7 +217,7 @@ final class HPR_Referral_Admin {
 	 * @return void
 	 */
 	private static function render_status_notice() {
-		?><div class="notice notice-info hpr-release-notice"><p><strong>Version 0.4.2 — simplified settings.</strong> Registration destination is auto-detected. Coupon emails can be customized in HPR Referrals &gt; Settings and sent through WordPress mail using any configured SMTP plugin.</p></div><?php
+		?><div class="notice notice-info hpr-release-notice"><p><strong>Version 0.4.3 — collapsible settings.</strong> Expand a section to edit its settings. Registration destination is auto-detected and coupon emails support editable text and configured SMTP plugins.</p></div><?php
 	}
 }
 
