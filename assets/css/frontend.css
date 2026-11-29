@@ -22,7 +22,7 @@
 }
 
 .hpr-referral__trigger:hover { background: #d94350; box-shadow: 0 10px 24px rgb(240 82 93 / 27%); color: #fff; transform: translateY(-1px); }
-.hpr-referral__trigger:focus-visible, .hpr-referral__action:focus-visible { outline: 3px solid #142e47; outline-offset: 3px; }
+.hpr-referral__trigger:focus-visible, .hpr-referral__action:focus-visible, .hpr-referral__copy-link:focus-visible { outline: 3px solid #142e47; outline-offset: 3px; }
 .hpr-referral__trigger-icon { fill: none; height: 18px; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.8; transition: transform .18s ease; width: 18px; }
 .hpr-referral.is-open .hpr-referral__trigger-icon { transform: rotate(180deg); }
 
@@ -47,12 +47,13 @@
 
 .hpr-referral__action {
 	align-items: center; background: #f8fafb; border: 1px solid var(--hpr-line); border-radius: 9px;
-	color: var(--hpr-ink); cursor: pointer; display: flex; font: inherit; font-size: .9rem;
+	appearance: none; color: var(--hpr-ink); cursor: pointer; display: flex; font: inherit; font-size: .9rem;
 	font-weight: 650; gap: .5rem; justify-content: center; min-height: 48px;
 	padding: .7rem .75rem; text-align: center; text-decoration: none;
 	transition: background-color .16s ease, border-color .16s ease, color .16s ease;
 }
 
+.hpr-referral__action[hidden] { display: none !important; }
 .hpr-referral__action:hover { background: #fff2f2; border-color: #f4a1a6; color: var(--hpr-ink); }
 .hpr-referral__action svg { fill: none; height: 18px; flex: 0 0 18px; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.7; width: 18px; }
 .hpr-referral__status { color: var(--hpr-muted); font-size: .82rem; min-height: 1.2em; margin: .75rem 0 0; }

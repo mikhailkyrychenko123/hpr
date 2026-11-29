@@ -1413,7 +1413,11 @@ final class HPR_Referral {
 				<h3>Your personal invite link</h3>
 				<?php if ( $share_url ) : ?>
 					<div class="hpr-referral__link-field"><label for="<?php echo esc_attr( $widget_id ); ?>">Invitation link</label><div class="hpr-referral__link-row"><input id="<?php echo esc_attr( $widget_id ); ?>" type="url" value="<?php echo esc_attr( $share_url ); ?>" readonly /><button class="hpr-referral__copy-link" type="button" data-hpr-copy="<?php echo esc_attr( $share_url ); ?>">Copy link</button></div></div>
-					<div class="hpr-referral__actions" aria-label="Share this invitation"><a class="hpr-referral__action" href="<?php echo esc_url( $email_url ); ?>"><span>Send by email</span></a><a class="hpr-referral__action" href="<?php echo esc_attr( $sms_url ); ?>"><span>Send by text</span></a></div>
+					<div class="hpr-referral__actions" aria-label="Share this invitation">
+						<button class="hpr-referral__action" type="button" data-hpr-share data-hpr-share-title="An invitation to HPR" data-hpr-share-text="<?php echo esc_attr( self::get_settings()['message'] ); ?>" data-hpr-share-url="<?php echo esc_attr( $share_url ); ?>" hidden><span>Share invite</span></button>
+						<a class="hpr-referral__action" data-hpr-share-fallback href="<?php echo esc_url( $email_url ); ?>"><span>Send by email</span></a>
+						<a class="hpr-referral__action" data-hpr-share-fallback href="<?php echo esc_attr( $sms_url ); ?>"><span>Text message</span></a>
+					</div>
 				<?php else : ?>
 					<p>Your invite link could not be created right now. Please try again later.</p>
 				<?php endif; ?>
@@ -1565,8 +1569,9 @@ final class HPR_Referral {
 						</div>
 					</div>
 					<div class="hpr-referral__actions" aria-label="Share this invitation">
-						<a class="hpr-referral__action" href="<?php echo esc_url( $email_url ); ?>"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3.75 6.75h16.5v10.5H3.75zM4.5 7.5l7.5 5.25 7.5-5.25" /></svg><span>Send by email</span></a>
-						<a class="hpr-referral__action" href="<?php echo esc_attr( $sms_url ); ?>"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20.25 11.25a7.5 7.5 0 0 1-7.5 7.5H6l-2.25 2.25V11.25a7.5 7.5 0 1 1 16.5 0Z" /><path d="M8.25 11.25h.01m3.74 0h.01m3.74 0h.01" /></svg><span>Send by text</span></a>
+						<button class="hpr-referral__action" type="button" data-hpr-share data-hpr-share-title="An invitation to HPR" data-hpr-share-text="<?php echo esc_attr( $settings['message'] ); ?>" data-hpr-share-url="<?php echo esc_attr( $share_url ); ?>" hidden><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="18" cy="5" r="2.25"/><circle cx="6" cy="12" r="2.25"/><circle cx="18" cy="19" r="2.25"/><path d="m8 11 7.8-4.6M8 13l7.8 4.6"/></svg><span>Share invite</span></button>
+						<a class="hpr-referral__action" data-hpr-share-fallback href="<?php echo esc_url( $email_url ); ?>"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3.75 6.75h16.5v10.5H3.75zM4.5 7.5l7.5 5.25 7.5-5.25" /></svg><span>Send by email</span></a>
+						<a class="hpr-referral__action" data-hpr-share-fallback href="<?php echo esc_attr( $sms_url ); ?>"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20.25 11.25a7.5 7.5 0 0 1-7.5 7.5H6l-2.25 2.25V11.25a7.5 7.5 0 1 1 16.5 0Z" /><path d="M8.25 11.25h.01m3.74 0h.01m3.74 0h.01" /></svg><span>Text message</span></a>
 					</div>
 				<?php elseif ( $is_member ) : ?>
 					<div class="hpr-referral__member-prompt"><p>Your invite link could not be created right now. Please try again in a moment.</p></div>
