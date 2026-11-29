@@ -92,7 +92,10 @@
 .hpr-account__note { background: #fff9ed; border-left: 3px solid #e5aa49; border-radius: 5px; color: #69562f; font-size: .84rem; line-height: 1.55; margin: .9rem 0 0; padding: .85rem 1rem; }
 .hpr-account--guest { background: #fff; border: 1px solid var(--hpr-line); border-radius: 13px; margin: 1.5rem auto; max-width: 720px; padding: clamp(1.2rem, 4vw, 2rem); }
 .hpr-account--guest h2 { color: var(--hpr-ink); margin: 0 0 .65rem; }
-.hpr-account--guest > p { color: var(--hpr-muted); margin: 0 0 1rem; }
+.hpr-account--guest .hpr-account__header { margin-bottom: 1.1rem; }
+.hpr-account--guest .hpr-referral__member-actions { margin: 0; }
+.hpr-account--guest .hpr-referral__register-button { background: var(--hpr-accent); border-color: var(--hpr-accent); border-radius: 9px; box-shadow: 0 8px 20px rgb(240 82 93 / 20%); color: #fff; min-height: 52px; padding: .8rem 1.3rem; }
+.hpr-account--guest .hpr-referral__register-button:hover { background: #d94350; border-color: #d94350; color: #fff; filter: none; }
 
 @media (max-width: 520px) {
 	.hpr-referral__actions { grid-template-columns: 1fr; }

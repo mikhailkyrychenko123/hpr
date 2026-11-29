@@ -4,7 +4,7 @@ Tags: referrals, woocommerce, sharing, coupons
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.5.1
+Stable tag: 0.5.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -19,6 +19,8 @@ Signed-in customers receive a stable random invite link. Valid clicks are record
 Version 0.5.0 creates a unique WooCommerce coupon for the referred member after Ultimate Member approves the account, and a separate coupon for the referrer when the invited member's order reaches the configured WooCommerce status (Processing by default). The referrer's coupon is tied to their account email and sent by email. Canceled or refunded qualifying orders revoke an unused referrer coupon; if that coupon was already used, it is expired and marked revoked, and no replacement is issued for that referral. A later separate eligible order can qualify only when the earlier reward was unused. The same order cannot issue a second coupon if its status changes away from and back to the trigger status. The admin statistics page shows referral journeys, link clicks, approval, order status changes, coupons, coupon redemptions, and refund activity.
 
 Version 0.5.1 adds the device share sheet where supported, keeps email and text links as a fallback, and fixes the copy-link feedback handler in the referral dashboard.
+
+Version 0.5.2 styles the guest referral page, removes duplicate headings and presents one clear account-registration button.
 
 Coupon defaults are a 15% discount, the `HPR-FRIEND-` prefix for friends and `HPR-REFERRER-` prefix for inviters, one total use, 30 days validity, no minimum spend, and no combining with other coupons. These shared coupon limits can instead allow repeat use. Friend coupons are limited to the invited member's first paid order in one-use mode; referrer coupons are limited to that member's next eligible order. The coupon email subjects and plain-text bodies are editable. Email delivery uses WordPress mail, so configured SMTP plugins can process it normally. Anonymous click tracking uses a random first-party browser cookie for 30 days and does not fingerprint devices; cross-device activity cannot be joined unless the invitation is opened on that device before registration.
 

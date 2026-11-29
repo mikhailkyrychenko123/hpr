@@ -1367,10 +1367,16 @@ final class HPR_Referral {
 	 * @return string
 	 */
 	public static function render_account_shortcode() {
+		wp_enqueue_style( 'hpr-referral', HPR_REFERRAL_URL . 'assets/css/frontend.css', array(), HPR_REFERRAL_VERSION );
+		wp_enqueue_script( 'hpr-referral', HPR_REFERRAL_URL . 'assets/js/frontend.js', array(), HPR_REFERRAL_VERSION, true );
+
 		if ( ! is_user_logged_in() ) {
 			ob_start();
 			?>
-			<div class="hpr-account hpr-account--guest"><h2>Referrals &amp; Rewards</h2><p>Sign in to see your invitation link and referral activity.</p><div class="hpr-referral__member-actions"><a href="<?php echo esc_url( self::get_login_url() ); ?>">Sign in</a><a href="<?php echo esc_url( self::get_registration_url() ); ?>">Create an account</a></div></div>
+			<div class="hpr-account hpr-account--guest">
+				<header class="hpr-account__header"><p class="hpr-referral__eyebrow">HPR COMMUNITY</p><h2>You’re invited</h2><p>Create your researcher account to continue.</p></header>
+				<div class="hpr-referral__member-actions"><a class="hpr-referral__register-button" href="<?php echo esc_url( self::get_registration_url() ); ?>">Create researcher account</a></div>
+			</div>
 			<?php
 			return ob_get_clean();
 		}
@@ -1401,9 +1407,6 @@ final class HPR_Referral {
 		$message           = trim( self::get_settings()['message'] . "\n\n" . $share_url );
 		$email_url         = $share_url ? 'mailto:?subject=' . rawurlencode( 'An invitation to HPR' ) . '&body=' . rawurlencode( $message ) : '';
 		$sms_url           = $share_url ? 'sms:?body=' . rawurlencode( $message ) : '';
-
-		wp_enqueue_style( 'hpr-referral', HPR_REFERRAL_URL . 'assets/css/frontend.css', array(), HPR_REFERRAL_VERSION );
-		wp_enqueue_script( 'hpr-referral', HPR_REFERRAL_URL . 'assets/js/frontend.js', array(), HPR_REFERRAL_VERSION, true );
 
 		ob_start();
 		?>
