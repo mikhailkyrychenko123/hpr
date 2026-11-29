@@ -19,6 +19,29 @@ final class HPR_Referral_Admin {
 		add_action( 'admin_menu', array( __CLASS__, 'add_menu' ) );
 		add_action( 'admin_init', array( __CLASS__, 'register_settings' ) );
 		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'enqueue_assets' ) );
+		add_filter( 'plugin_row_meta', array( __CLASS__, 'add_plugin_row_meta' ), 10, 2 );
+	}
+
+	/**
+	 * Add the HPR site link to this plugin's row in the Plugins screen.
+	 *
+	 * @param array  $links Existing plugin row links.
+	 * @param string $file  Plugin basename.
+	 * @return array
+	 */
+	public static function add_plugin_row_meta( $links, $file ) {
+		$plugin_file = plugin_basename( HPR_REFERRAL_PATH . 'hpr-referral.php' );
+		if ( $plugin_file !== $file ) {
+			return $links;
+		}
+
+		$links[] = sprintf(
+			'<a href="%1$s" target="_blank" rel="noopener noreferrer">%2$s</a>',
+			esc_url( 'https://basturma.kiev.ua/' ),
+			esc_html( 'basturma.kiev.ua' )
+		);
+
+		return $links;
 	}
 
 	/**

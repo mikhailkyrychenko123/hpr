@@ -4,7 +4,7 @@ Tags: referrals, woocommerce, sharing, coupons
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.5.2
+Stable tag: 0.5.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -21,6 +21,8 @@ Version 0.5.0 creates a unique WooCommerce coupon for the referred member after 
 Version 0.5.1 adds the device share sheet where supported, keeps email and text links as a fallback, and fixes the copy-link feedback handler in the referral dashboard.
 
 Version 0.5.2 styles the guest referral page, removes duplicate headings and presents one clear account-registration button.
+
+Version 0.5.3 adds a clickable basturma.kiev.ua link to the plugin row in the WordPress Plugins screen.
 
 Coupon defaults are a 15% discount, the `HPR-FRIEND-` prefix for friends and `HPR-REFERRER-` prefix for inviters, one total use, 30 days validity, no minimum spend, and no combining with other coupons. These shared coupon limits can instead allow repeat use. Friend coupons are limited to the invited member's first paid order in one-use mode; referrer coupons are limited to that member's next eligible order. The coupon email subjects and plain-text bodies are editable. Email delivery uses WordPress mail, so configured SMTP plugins can process it normally. Anonymous click tracking uses a random first-party browser cookie for 30 days and does not fingerprint devices; cross-device activity cannot be joined unless the invitation is opened on that device before registration.
 
