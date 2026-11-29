@@ -61,11 +61,17 @@ final class HPR_Referral_Admin {
 		$ids      = isset( $input['product_ids'] ) && is_array( $input['product_ids'] ) ? array_map( 'absint', $input['product_ids'] ) : array();
 		$ids      = array_values( array_unique( array_filter( $ids ) ) );
 		$prefix   = isset( $input['coupon_prefix'] ) ? strtoupper( preg_replace( '/[^A-Z0-9_-]/i', '', sanitize_text_field( $input['coupon_prefix'] ) ) ) : $defaults['coupon_prefix'];
+		$referrer_prefix = isset( $input['referrer_coupon_prefix'] ) ? strtoupper( preg_replace( '/[^A-Z0-9_-]/i', '', sanitize_text_field( $input['referrer_coupon_prefix'] ) ) ) : $defaults['referrer_coupon_prefix'];
 		$discount = isset( $input['coupon_discount'] ) ? (float) $input['coupon_discount'] : (float) $defaults['coupon_discount'];
 		$usage    = isset( $input['coupon_usage'] ) ? sanitize_key( $input['coupon_usage'] ) : $defaults['coupon_usage'];
 		$expiry   = isset( $input['coupon_expiry_days'] ) ? absint( $input['coupon_expiry_days'] ) : absint( $defaults['coupon_expiry_days'] );
 		$minimum  = isset( $input['coupon_minimum_spend'] ) ? max( 0, (float) $input['coupon_minimum_spend'] ) : (float) $defaults['coupon_minimum_spend'];
 		$usage    = in_array( $usage, array( 'single', 'unlimited' ), true ) ? $usage : 'single';
+		$order_status = isset( $input['reward_order_status'] ) ? sanitize_key( $input['reward_order_status'] ) : $defaults['reward_order_status'];
+		$order_statuses = array_keys( HPR_Referral::get_order_status_options() );
+		if ( ! in_array( $order_status, $order_statuses, true ) ) {
+			$order_status = 'processing';
+		}
 
 		return array(
 			'button_text' => isset( $input['button_text'] ) ? sanitize_text_field( $input['button_text'] ) : $defaults['button_text'],
@@ -81,6 +87,10 @@ final class HPR_Referral_Admin {
 			'coupon_individual_use' => isset( $input['coupon_individual_use'] ) ? 1 : 0,
 			'coupon_email_subject' => isset( $input['coupon_email_subject'] ) && '' !== trim( sanitize_text_field( $input['coupon_email_subject'] ) ) ? substr( sanitize_text_field( $input['coupon_email_subject'] ), 0, 200 ) : $defaults['coupon_email_subject'],
 			'coupon_email_body' => isset( $input['coupon_email_body'] ) && '' !== trim( sanitize_textarea_field( $input['coupon_email_body'] ) ) ? substr( sanitize_textarea_field( $input['coupon_email_body'] ), 0, 5000 ) : $defaults['coupon_email_body'],
+			'referrer_coupon_prefix' => '' !== $referrer_prefix ? substr( $referrer_prefix, 0, 30 ) : $defaults['referrer_coupon_prefix'],
+			'reward_order_status' => $order_status,
+			'referrer_email_subject' => isset( $input['referrer_email_subject'] ) && '' !== trim( sanitize_text_field( $input['referrer_email_subject'] ) ) ? substr( sanitize_text_field( $input['referrer_email_subject'] ), 0, 200 ) : $defaults['referrer_email_subject'],
+			'referrer_email_body' => isset( $input['referrer_email_body'] ) && '' !== trim( sanitize_textarea_field( $input['referrer_email_body'] ) ) ? substr( sanitize_textarea_field( $input['referrer_email_body'] ), 0, 5000 ) : $defaults['referrer_email_body'],
 		);
 	}
 
@@ -144,7 +154,12 @@ final class HPR_Referral_Admin {
 						<div class="hpr-admin-field"><label><input type="checkbox" name="hpr_referral_settings[coupon_individual_use]" value="1" <?php checked( ! empty( $settings['coupon_individual_use'] ) ); ?> /> Prevent combining this coupon with other coupons</label><p class="description">Enabled by default.</p></div>
 						<div class="hpr-admin-field"><label for="hpr-referral-coupon-email-subject">Coupon email subject</label><input class="regular-text" id="hpr-referral-coupon-email-subject" type="text" name="hpr_referral_settings[coupon_email_subject]" value="<?php echo esc_attr( $settings['coupon_email_subject'] ); ?>" maxlength="200" /><p class="description">Available placeholders work in both the subject and message.</p></div>
 						<div class="hpr-admin-field"><label for="hpr-referral-coupon-email-body">Coupon email message</label><textarea class="large-text" id="hpr-referral-coupon-email-body" name="hpr_referral_settings[coupon_email_body]" rows="10" maxlength="5000"><?php echo esc_textarea( $settings['coupon_email_body'] ); ?></textarea><p class="description">Personalize the plain-text email sent after approval. Available placeholders: <code>{first_name}</code>, <code>{coupon_code}</code>, <code>{discount_percentage}</code>, <code>{coupon_usage}</code>, <code>{coupon_expiry_line}</code>, <code>{account_url}</code>, and <code>{site_name}</code>. If there is no expiry, <code>{coupon_expiry_line}</code> is blank. The email uses WordPress mail, so an active SMTP plugin configured for WordPress will handle delivery automatically.</p></div>
-						<p class="description">The coupon is tied to the invited member’s email, shown in their Referrals &amp; Rewards dashboard, and sent by email. Referral coupons are only issued after account approval. The referrer’s reward is not part of this release.</p>
+						<p class="description">Friend coupons are tied to the invited member’s email and shown in their Referrals &amp; Rewards dashboard. The percentage, usage, expiry, minimum subtotal, and combine-coupon rules below apply to both reward coupons.</p>
+						<h3 class="hpr-admin-subheading">Referrer reward</h3>
+						<div class="hpr-admin-field"><label for="hpr-referral-reward-order-status">Issue the referrer coupon when the invited order reaches</label><select id="hpr-referral-reward-order-status" name="hpr_referral_settings[reward_order_status]"><?php foreach ( HPR_Referral::get_order_status_options() as $status => $label ) : ?><option value="<?php echo esc_attr( $status ); ?>" <?php selected( $settings['reward_order_status'], $status ); ?>><?php echo esc_html( $label ); ?></option><?php endforeach; ?></select><p class="description">Default: Processing. Moving the same order back into this status will not issue a second reward. A cancellation or refund revokes an unused reward; a later separate eligible order can qualify.</p></div>
+						<div class="hpr-admin-field"><label for="hpr-referral-referrer-prefix">Referrer coupon code prefix</label><input class="regular-text" id="hpr-referral-referrer-prefix" type="text" name="hpr_referral_settings[referrer_coupon_prefix]" value="<?php echo esc_attr( $settings['referrer_coupon_prefix'] ); ?>" maxlength="30" /><p class="description">A unique code is created for the inviting member. Default: HPR-REFERRER-.</p></div>
+						<div class="hpr-admin-field"><label for="hpr-referral-referrer-email-subject">Referrer reward email subject</label><input class="regular-text" id="hpr-referral-referrer-email-subject" type="text" name="hpr_referral_settings[referrer_email_subject]" value="<?php echo esc_attr( $settings['referrer_email_subject'] ); ?>" maxlength="200" /><p class="description">Available placeholders work in the subject and message.</p></div>
+						<div class="hpr-admin-field"><label for="hpr-referral-referrer-email-body">Referrer reward email message</label><textarea class="large-text" id="hpr-referral-referrer-email-body" name="hpr_referral_settings[referrer_email_body]" rows="8" maxlength="5000"><?php echo esc_textarea( $settings['referrer_email_body'] ); ?></textarea><p class="description">Available placeholders: <code>{first_name}</code>, <code>{friend_name}</code>, <code>{order_number}</code>, <code>{coupon_code}</code>, <code>{discount_percentage}</code>, <code>{coupon_usage}</code>, <code>{coupon_expiry_line}</code>, <code>{account_url}</code>, and <code>{site_name}</code>. Email uses WordPress mail and any configured SMTP plugin.</p></div>
 					<?php else : ?>
 						<p class="description">Install and activate WooCommerce to configure and issue referral coupons.</p>
 					<?php endif; ?>
@@ -163,7 +178,7 @@ final class HPR_Referral_Admin {
 					<section class="hpr-admin-card hpr-admin-card--muted"><div class="hpr-admin-card__heading"><span class="hpr-admin-step">03</span><div><h2>Product placement</h2><p>Install and activate WooCommerce to select products for automatic placement. The shortcode remains available.</p></div></div></section>
 				<?php endif; ?>
 				<section class="hpr-admin-card hpr-admin-card--shortcode"><div class="hpr-admin-card__heading"><span class="hpr-admin-step">04</span><div><h2>Sharing button</h2><p>Add the share button to any page, post, or shortcode block.</p></div></div><code>[hpr_referral_button]</code></section>
-				<section class="hpr-admin-card hpr-admin-card--shortcode"><div class="hpr-admin-card__heading"><span class="hpr-admin-step">05</span><div><h2>Member referral page</h2><p>The plugin creates this page automatically for signed-in members. It shows the personal link, referral clicks, registered friends, account approval, and reward status.</p></div></div><p><strong>Page:</strong> <?php if ( $account_page_url ) : ?><a href="<?php echo esc_url( $account_page_url ); ?>" target="_blank" rel="noopener noreferrer"><?php echo esc_html( $account_page_url ); ?></a><?php else : ?>Created automatically when the plugin is activated or updated.<?php endif; ?></p><p><strong>Shortcode:</strong> <code>[hpr_referrals_account]</code></p><p class="description">Use this shortcode to display the same member page on another page. Friend coupons are generated and emailed after Ultimate Member approval. Referrer coupons after the friend’s first eligible order are not enabled yet.</p></section>
+				<section class="hpr-admin-card hpr-admin-card--shortcode"><div class="hpr-admin-card__heading"><span class="hpr-admin-step">05</span><div><h2>Member referral page</h2><p>The plugin creates this page automatically for signed-in members. It shows the personal link, referral clicks, registered friends, account approval, and reward status.</p></div></div><p><strong>Page:</strong> <?php if ( $account_page_url ) : ?><a href="<?php echo esc_url( $account_page_url ); ?>" target="_blank" rel="noopener noreferrer"><?php echo esc_html( $account_page_url ); ?></a><?php else : ?>Created automatically when the plugin is activated or updated.<?php endif; ?></p><p><strong>Shortcode:</strong> <code>[hpr_referrals_account]</code></p><p class="description">Use this shortcode to display the same member page on another page. Friend coupons are emailed after Ultimate Member approval; referrer coupons are issued after the selected order status.</p></section>
 				<?php submit_button( __( 'Save settings', 'hpr-referral' ), 'primary hpr-save-button' ); ?>
 			</form>
 		</div>
@@ -180,35 +195,97 @@ final class HPR_Referral_Admin {
 			return;
 		}
 		global $wpdb;
-		$events_table = $wpdb->prefix . 'hpr_referral_events';
-		$referrals_table = $wpdb->prefix . 'hpr_referrals';
-		$total_clicks = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$events_table} WHERE event_type = 'click'" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		$click_rows   = $wpdb->get_results( "SELECT referrer_user_id, COUNT(*) AS click_count, MAX(created_at) AS last_click FROM {$events_table} WHERE event_type = 'click' GROUP BY referrer_user_id ORDER BY last_click DESC LIMIT 25" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$events_table     = $wpdb->prefix . 'hpr_referral_events';
+		$referrals_table  = $wpdb->prefix . 'hpr_referrals';
+		$total_clicks     = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$events_table} WHERE event_type = 'click'" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$click_rows       = $wpdb->get_results( "SELECT referrer_user_id, COUNT(*) AS click_count, COUNT(DISTINCT NULLIF(visitor_hash, '')) AS visitor_count, MAX(created_at) AS last_click FROM {$events_table} WHERE event_type = 'click' GROUP BY referrer_user_id ORDER BY last_click DESC LIMIT 25" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		$registered_count = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$referrals_table}" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		$approved_count   = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$referrals_table} WHERE account_status = 'approved'" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$eligible_orders  = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$events_table} WHERE event_type = 'qualifying_order'" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$friend_coupons   = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$referrals_table} WHERE friend_coupon_id IS NOT NULL" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$referrer_coupons = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$referrals_table} WHERE referrer_coupon_id IS NOT NULL" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$journey_rows     = $wpdb->get_results( "SELECT * FROM {$referrals_table} ORDER BY registered_at DESC LIMIT 100" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		?>
 		<div class="wrap hpr-referral-admin">
 			<div class="hpr-admin-header"><div class="hpr-admin-mark"><span class="dashicons dashicons-chart-area" aria-hidden="true"></span></div><div><p class="hpr-admin-kicker">HPR REFER A FRIEND</p><h1>Statistics</h1><p>A clear view of each referral, from invitation to reward.</p></div></div>
 			<?php self::render_status_notice(); ?>
 			<div class="hpr-admin-stats-grid" aria-label="Referral program overview">
-				<div class="hpr-stat-card"><span class="hpr-stat-card__label">Invite link clicks</span><strong><?php echo esc_html( number_format_i18n( $total_clicks ) ); ?></strong><span>Tracked referral link visits</span></div>
+				<div class="hpr-stat-card"><span class="hpr-stat-card__label">Invite link clicks</span><strong><?php echo esc_html( number_format_i18n( $total_clicks ) ); ?></strong><span>Repeated visits are included</span></div>
 				<div class="hpr-stat-card"><span class="hpr-stat-card__label">Registered friends</span><strong><?php echo esc_html( number_format_i18n( $registered_count ) ); ?></strong><span><?php echo esc_html( number_format_i18n( $approved_count ) ); ?> approved accounts</span></div>
-				<div class="hpr-stat-card"><span class="hpr-stat-card__label">Eligible orders</span><strong>—</strong><span>WooCommerce rewards planned</span></div>
+				<div class="hpr-stat-card"><span class="hpr-stat-card__label">Eligible orders</span><strong><?php echo esc_html( number_format_i18n( $eligible_orders ) ); ?></strong><span>Reached the configured trigger status</span></div>
+				<div class="hpr-stat-card"><span class="hpr-stat-card__label">Friend coupons</span><strong><?php echo esc_html( number_format_i18n( $friend_coupons ) ); ?></strong><span>Issued after account approval</span></div>
+				<div class="hpr-stat-card"><span class="hpr-stat-card__label">Referrer coupons</span><strong><?php echo esc_html( number_format_i18n( $referrer_coupons ) ); ?></strong><span>Issued after an eligible order</span></div>
 			</div>
-			<section class="hpr-admin-card hpr-admin-table-card"><div class="hpr-admin-card__heading"><div><h2>Referral activity</h2><p>Link clicks and registrations are tracked. Eligible orders and real coupon codes will appear after those integrations are enabled.</p></div></div><div class="hpr-admin-table-wrap"><table class="widefat striped"><thead><tr><th>Referring account</th><th>Link clicks</th><th>Registered friends</th><th>Approved friends</th><th>Last click (UTC)</th></tr></thead><tbody>
+			<section class="hpr-admin-card hpr-admin-table-card"><div class="hpr-admin-card__heading"><div><h2>Link activity</h2><p>Click totals include repeat visits. Known browser IDs are anonymous random cookies, not device fingerprints.</p></div></div><div class="hpr-admin-table-wrap"><table class="widefat striped"><thead><tr><th>Referring account</th><th>Clicks</th><th>Known browsers</th><th>Registered friends</th><th>Approved friends</th><th>Last click (UTC)</th></tr></thead><tbody>
 				<?php if ( $click_rows ) : ?>
 					<?php foreach ( $click_rows as $click_row ) : ?>
 						<?php $referrer = get_userdata( $click_row->referrer_user_id ); ?>
 						<?php $user_registered_count = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$referrals_table} WHERE referrer_user_id = %d", $click_row->referrer_user_id ) ); ?>
 						<?php $user_approved_count = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$referrals_table} WHERE referrer_user_id = %d AND account_status = 'approved'", $click_row->referrer_user_id ) ); ?>
-						<tr><td><?php echo esc_html( $referrer ? $referrer->display_name : sprintf( 'Deleted user #%d', $click_row->referrer_user_id ) ); ?></td><td><?php echo esc_html( number_format_i18n( $click_row->click_count ) ); ?></td><td><?php echo esc_html( number_format_i18n( $user_registered_count ) ); ?></td><td><?php echo esc_html( number_format_i18n( $user_approved_count ) ); ?></td><td><?php echo esc_html( $click_row->last_click ); ?></td></tr>
+						<tr><td><?php echo esc_html( $referrer ? $referrer->display_name : sprintf( 'Deleted user #%d', $click_row->referrer_user_id ) ); ?></td><td><?php echo esc_html( number_format_i18n( $click_row->click_count ) ); ?></td><td><?php echo esc_html( number_format_i18n( $click_row->visitor_count ) ); ?></td><td><?php echo esc_html( number_format_i18n( $user_registered_count ) ); ?></td><td><?php echo esc_html( number_format_i18n( $user_approved_count ) ); ?></td><td><?php echo esc_html( $click_row->last_click ); ?></td></tr>
 					<?php endforeach; ?>
 				<?php else : ?>
-					<tr><td colspan="5" class="hpr-empty-state">No referral link clicks yet.</td></tr>
+					<tr><td colspan="6" class="hpr-empty-state">No referral link clicks yet.</td></tr>
+				<?php endif; ?>
+				</tbody></table></div></section>
+			<section class="hpr-admin-card hpr-admin-table-card"><div class="hpr-admin-card__heading"><div><h2>Referral journeys</h2><p>The first-touch link is stored in a 30-day first-party browser cookie. Browsers or devices cannot be linked unless the invite link is opened there too; no fingerprinting is used.</p></div></div><div class="hpr-admin-table-wrap"><table class="widefat striped"><thead><tr><th>Referrer</th><th>Friend</th><th>Clicks on signup browser</th><th>Registered</th><th>Approval</th><th>Qualifying order</th><th>Friend coupon</th><th>Referrer reward</th><th>Event history</th></tr></thead><tbody>
+				<?php if ( $journey_rows ) : ?>
+					<?php foreach ( $journey_rows as $journey ) : ?>
+						<?php
+						$referrer = get_userdata( absint( $journey->referrer_user_id ) );
+						$friend = get_userdata( absint( $journey->referred_user_id ) );
+						$registration_event = $wpdb->get_row( $wpdb->prepare( "SELECT visitor_hash FROM {$events_table} WHERE referred_user_id = %d AND event_type = 'registration' ORDER BY id ASC LIMIT 1", $journey->referred_user_id ) );
+						$browser_clicks = $registration_event && $registration_event->visitor_hash ? (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$events_table} WHERE token_hash = %s AND visitor_hash = %s AND event_type = 'click'", $journey->token_hash, $registration_event->visitor_hash ) ) : null;
+						$order = absint( $journey->order_id ) && function_exists( 'wc_get_order' ) ? wc_get_order( absint( $journey->order_id ) ) : false;
+						$friend_coupon = absint( $journey->friend_coupon_id ) && class_exists( 'WC_Coupon' ) ? new WC_Coupon( absint( $journey->friend_coupon_id ) ) : false;
+						$referrer_coupon = absint( $journey->referrer_coupon_id ) && class_exists( 'WC_Coupon' ) ? new WC_Coupon( absint( $journey->referrer_coupon_id ) ) : false;
+						$history = $registration_event && $registration_event->visitor_hash ? $wpdb->get_results( $wpdb->prepare( "SELECT event_type, object_id, event_details, created_at FROM {$events_table} WHERE referred_user_id = %d OR (event_type = 'click' AND token_hash = %s AND visitor_hash = %s) ORDER BY created_at ASC, id ASC", $journey->referred_user_id, $journey->token_hash, $registration_event->visitor_hash ) ) : $wpdb->get_results( $wpdb->prepare( "SELECT event_type, object_id, event_details, created_at FROM {$events_table} WHERE referred_user_id = %d ORDER BY created_at ASC, id ASC", $journey->referred_user_id ) );
+						?>
+						<tr>
+							<td><?php echo esc_html( $referrer ? $referrer->display_name : sprintf( 'Deleted #%d', $journey->referrer_user_id ) ); ?></td>
+							<td><?php echo esc_html( $friend ? $friend->display_name : sprintf( 'Deleted #%d', $journey->referred_user_id ) ); ?></td>
+							<td><?php echo null === $browser_clicks ? 'Not linked' : esc_html( number_format_i18n( $browser_clicks ) ); ?></td>
+							<td><?php echo esc_html( get_date_from_gmt( $journey->registered_at, 'Y-m-d H:i' ) ); ?></td>
+							<td><?php echo esc_html( $journey->account_status ); ?><?php if ( $journey->approved_at ) : ?><br /><small><?php echo esc_html( get_date_from_gmt( $journey->approved_at, 'Y-m-d H:i' ) ); ?></small><?php endif; ?></td>
+							<td><?php if ( $order ) : ?>#<?php echo esc_html( $order->get_order_number() ); ?><br /><small><?php echo esc_html( wc_get_order_status_name( $order->get_status() ) ); ?></small><?php else : ?><?php echo esc_html( 'pending_first_order' === $journey->referrer_coupon_status ? 'No active qualifying order' : '—' ); ?><?php endif; ?></td>
+							<td><?php echo esc_html( $journey->friend_coupon_status ); ?><?php if ( $friend_coupon && $friend_coupon->get_id() ) : ?><br /><code><?php echo esc_html( $friend_coupon->get_code() ); ?></code><?php endif; ?></td>
+							<td><?php echo esc_html( $journey->referrer_coupon_status ); ?><?php if ( $referrer_coupon && $referrer_coupon->get_id() ) : ?><br /><code><?php echo esc_html( $referrer_coupon->get_code() ); ?></code><?php endif; ?></td>
+							<td><?php if ( $history ) : ?><details class="hpr-event-history"><summary><?php echo esc_html( sprintf( '%d events', count( $history ) ) ); ?></summary><ol><?php foreach ( $history as $event ) : ?><li><time><?php echo esc_html( get_date_from_gmt( $event->created_at, 'Y-m-d H:i' ) ); ?></time> — <?php echo esc_html( self::format_event( $event ) ); ?></li><?php endforeach; ?></ol></details><?php else : ?>—<?php endif; ?></td>
+						</tr>
+					<?php endforeach; ?>
+				<?php else : ?>
+					<tr><td colspan="9" class="hpr-empty-state">No referral registrations yet.</td></tr>
 				<?php endif; ?>
 				</tbody></table></div></section>
 		</div>
 		<?php
+	}
+
+	/**
+	 * Format an event for the referral journey history.
+	 *
+	 * @param object $event Event database row.
+	 * @return string
+	 */
+	private static function format_event( $event ) {
+		$details = $event->event_details ? json_decode( $event->event_details, true ) : array();
+		$details = is_array( $details ) ? $details : array();
+		$labels  = array(
+			'registration'            => 'Registered',
+			'account_status_changed'  => 'Account status changed: ' . ( isset( $details['from'] ) ? $details['from'] : '—' ) . ' → ' . ( isset( $details['to'] ) ? $details['to'] : '—' ),
+			'account_approved'        => 'Account approved',
+			'order_status_changed'    => 'Order status: ' . ( isset( $details['from'] ) ? $details['from'] : '—' ) . ' → ' . ( isset( $details['to'] ) ? $details['to'] : '—' ),
+			'qualifying_order'        => 'Qualifying order ' . ( isset( $details['order_number'] ) ? '#' . $details['order_number'] : '#' . $event->object_id ),
+			'order_refunded'          => 'Order refunded: #' . ( isset( $details['order_id'] ) ? $details['order_id'] : '—' ),
+			'friend_coupon_issued'    => 'Friend coupon issued: ' . ( isset( $details['coupon_code'] ) ? $details['coupon_code'] : '' ),
+			'referrer_coupon_issued'  => 'Referrer coupon issued: ' . ( isset( $details['coupon_code'] ) ? $details['coupon_code'] : '' ),
+			'coupon_redeemed'         => 'Coupon used: ' . ( isset( $details['coupon_code'] ) ? $details['coupon_code'] : '' ),
+			'coupon_usage_released'   => 'Coupon use restored after refund: ' . ( isset( $details['coupon_code'] ) ? $details['coupon_code'] : '' ),
+			'referrer_reward_revoked' => 'Referrer reward revoked (' . ( isset( $details['reason'] ) ? $details['reason'] : 'order update' ) . '): ' . ( isset( $details['result'] ) ? $details['result'] : '' ),
+			'coupon_email_accepted'   => 'Coupon email accepted by WordPress mail',
+			'coupon_email_failed'     => 'Coupon email was not accepted by WordPress mail',
+		);
+		return isset( $labels[ $event->event_type ] ) ? $labels[ $event->event_type ] : ucwords( str_replace( '_', ' ', $event->event_type ) );
 	}
 
 	/**
@@ -217,7 +294,7 @@ final class HPR_Referral_Admin {
 	 * @return void
 	 */
 	private static function render_status_notice() {
-		?><div class="notice notice-info hpr-release-notice"><p><strong>Version 0.4.3 — collapsible settings.</strong> Expand a section to edit its settings. Registration destination is auto-detected and coupon emails support editable text and configured SMTP plugins.</p></div><?php
+		?><div class="notice notice-info hpr-release-notice"><p><strong>Version 0.5 — complete referral rewards.</strong> Friend coupons follow account approval; referrer coupons follow the selected WooCommerce order status. Canceled or refunded orders revoke unused rewards.</p></div><?php
 	}
 }
 

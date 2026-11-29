@@ -64,17 +64,6 @@
 
 		button.addEventListener( 'click', function () {
 			const shouldOpen = 'true' !== button.getAttribute( 'aria-expanded' );
-			if ( shouldOpen ) {
-				cards.forEach( function ( otherCard ) {
-					if ( otherCard === card ) {
-						return;
-					}
-					const otherToggle = otherCard.querySelector( '.hpr-admin-accordion__toggle' );
-					if ( otherToggle && 'true' === otherToggle.getAttribute( 'aria-expanded' ) ) {
-						otherToggle.click();
-					}
-				} );
-			}
 			button.setAttribute( 'aria-expanded', shouldOpen ? 'true' : 'false' );
 			card.classList.toggle( 'is-open', shouldOpen );
 

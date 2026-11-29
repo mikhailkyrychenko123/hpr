@@ -33,10 +33,11 @@
 .hpr-admin-field label:has(input[type="checkbox"]) { align-items: center; display: flex; gap: 8px; }
 .hpr-admin-field label:has(input[type="checkbox"]) input { margin: 0; }
 .hpr-admin-field .description { color: var(--hpr-admin-muted); font-size: 12px; margin-top: 7px; }
+.hpr-admin-subheading { border-top: 1px solid var(--hpr-admin-line); color: var(--hpr-admin-ink); font-size: 15px; margin: 28px 0 20px 52px; padding-top: 20px; }
 .hpr-admin-card--muted { background: #f9fbfc; }
 .hpr-admin-card--shortcode code { background: #f3f6f8; border: 1px solid var(--hpr-admin-line); border-radius: 6px; color: var(--hpr-admin-ink); display: inline-block; font-size: 14px; margin-left: 52px; padding: 10px 13px; }
 .hpr-save-button { background: var(--hpr-admin-coral) !important; border-color: var(--hpr-admin-coral) !important; border-radius: 7px !important; font-weight: 650 !important; padding: 4px 18px !important; }
-.hpr-admin-stats-grid { display: grid; gap: 16px; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 18px; }
+.hpr-admin-stats-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); margin-bottom: 18px; }
 .hpr-stat-card { display: flex; flex-direction: column; margin: 0; min-height: 135px; }
 .hpr-stat-card__label { color: var(--hpr-admin-muted); font-size: 13px; font-weight: 600; }
 .hpr-stat-card strong { color: var(--hpr-admin-ink); font-size: 30px; line-height: 1.2; margin: 8px 0; }
@@ -46,6 +47,11 @@
 .hpr-admin-table-wrap .widefat { border: 0; box-shadow: none; }
 .hpr-admin-table-wrap .widefat th { color: var(--hpr-admin-ink); font-weight: 650; }
 .hpr-empty-state { color: var(--hpr-admin-muted); padding: 26px 12px !important; text-align: center; }
+.hpr-event-history { min-width: 150px; }
+.hpr-event-history summary { color: #2271b1; cursor: pointer; font-weight: 600; }
+.hpr-event-history ol { margin: 8px 0 0; padding-left: 20px; }
+.hpr-event-history li { margin: 0 0 6px; min-width: 240px; }
+.hpr-event-history time { color: var(--hpr-admin-muted); white-space: nowrap; }
 @media (max-width: 782px) {
 	.hpr-admin-stats-grid { grid-template-columns: 1fr; }
 	.hpr-admin-card { padding: 18px; }
@@ -53,6 +59,7 @@
 	.hpr-admin-accordion__toggle { gap: 11px; padding: 18px; }
 	.hpr-admin-accordion__panel { padding: 18px; }
 	.hpr-admin-field, .hpr-admin-card--shortcode code { margin-left: 0; }
+	.hpr-admin-subheading { margin-left: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
 	.hpr-admin-accordion, .hpr-admin-accordion__chevron, .hpr-admin-accordion__panel { transition: none; }

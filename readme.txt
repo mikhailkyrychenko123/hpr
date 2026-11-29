@@ -4,7 +4,7 @@ Tags: referrals, woocommerce, sharing, coupons
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.4.3
+Stable tag: 0.5.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -16,9 +16,9 @@ HPR Refer a Friend adds a button that opens an invitation panel with a visible p
 
 Signed-in customers receive a stable random invite link. Valid clicks are recorded, first-touch attribution is retained in a secure, HTTP-only first-party cookie for 30 days, and the browser is redirected to the same page without the referral parameter. When an invited person registers, the referral is linked to their account. Ultimate Member approval states are synchronized when Ultimate Member is active.
 
-Version 0.4.3 creates a unique WooCommerce coupon for a referred member after Ultimate Member approves the account. By default, it is restricted to the member's first paid order. The coupon is tied to the member's email, shown in the Referrals & Rewards dashboard, and sent by email using an editable subject and message. Settings sections are displayed as collapsible accordions. The registration page URL is auto-detected and its manual setting is hidden for now. The referrer's reward after the friend's first eligible order is not enabled yet.
+Version 0.5.0 creates a unique WooCommerce coupon for the referred member after Ultimate Member approves the account, and a separate coupon for the referrer when the invited member's order reaches the configured WooCommerce status (Processing by default). The referrer's coupon is tied to their account email and sent by email. Canceled or refunded qualifying orders revoke an unused referrer coupon; if that coupon was already used, it is expired and marked revoked, and no replacement is issued for that referral. A later separate eligible order can qualify only when the earlier reward was unused. The same order cannot issue a second coupon if its status changes away from and back to the trigger status. The admin statistics page shows referral journeys, link clicks, approval, order status changes, coupons, coupon redemptions, and refund activity.
 
-Coupon defaults are a 15% discount, the `HPR-FRIEND-` prefix, one total use, 30 days validity, no minimum spend, and no combining with other coupons. In the default one-use mode, the coupon is limited to the referred member's first paid order. The settings can instead allow repeat use. The coupon email subject and plain-text body are editable, with placeholders for the member name, coupon code, discount, usage, expiry, account link, and site name. Email delivery uses WordPress mail, so configured SMTP plugins can process it normally.
+Coupon defaults are a 15% discount, the `HPR-FRIEND-` prefix for friends and `HPR-REFERRER-` prefix for inviters, one total use, 30 days validity, no minimum spend, and no combining with other coupons. These shared coupon limits can instead allow repeat use. Friend coupons are limited to the invited member's first paid order in one-use mode; referrer coupons are limited to that member's next eligible order. The coupon email subjects and plain-text bodies are editable. Email delivery uses WordPress mail, so configured SMTP plugins can process it normally. Anonymous click tracking uses a random first-party browser cookie for 30 days and does not fingerprint devices; cross-device activity cannot be joined unless the invitation is opened on that device before registration.
 
 Plugin author: Mikhail Kyrychenko (mikhail.kyrychenko@gmail.com).
 
@@ -26,7 +26,7 @@ Plugin author: Mikhail Kyrychenko (mikhail.kyrychenko@gmail.com).
 
 1. Upload the `hpr-referral` folder to the `/wp-content/plugins/` directory.
 2. Activate the plugin through the Plugins screen in WordPress.
-3. Open HPR Referrals > Settings to customize the button and invitation text, friend coupon email, and view the member dashboard shortcode.
+3. Open HPR Referrals > Settings to customize invitation copy, both coupon emails, the qualifying WooCommerce order status, and coupon rules.
 4. Add `[hpr_referral_button]` to a page or post, or select WooCommerce products for automatic placement.
 5. The `[hpr_referrals_account]` page is created on activation. The same dashboard appears in WooCommerce My Account and Ultimate Member accounts when those plugins are active. Use the shortcode on another page if desired.
 
@@ -34,8 +34,8 @@ Plugin author: Mikhail Kyrychenko (mikhail.kyrychenko@gmail.com).
 
 = Does this version issue discount coupons? =
 
-Yes. A unique 15% coupon is created and emailed to an invited member after Ultimate Member approves their account. The email subject and message can be customized in HPR Referrals > Settings with placeholders for the member name, coupon code, discount, usage, expiry, account link, and site name. By default, the coupon is restricted to that member's first paid order. The referrer's reward after the friend's first eligible order is planned for a later release.
+Yes. The friend receives a unique coupon after Ultimate Member approves their account. The referrer receives a separate coupon when the friend's order reaches the selected status, Processing by default. The email subjects and messages can be customized in HPR Referrals > Settings. A canceled or refunded order expires an unused referrer coupon. If the coupon was already used, it is expired but the previously applied discount is not reversed from another order.
 
 = Is WooCommerce required? =
 
-The sharing shortcode works without WooCommerce. Coupon creation, order eligibility checks, product selection, and automatic product-page placement require WooCommerce.
+The sharing shortcode works without WooCommerce. Coupon creation, qualifying order tracking, product selection, and automatic product-page placement require WooCommerce.
